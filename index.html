@@ -1,0 +1,3740 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>SSI 自由潛水挑戰賽計分工具</title>
+<meta name="claude:search" content="自由潛水挑戰賽的裁判計分工具，涵蓋距離衝刺、計時衝刺、跨領域、三次靜態閉氣、無蹼滑行、底部爬行、救援與速度等九個項目。裁判可用全螢幕的現場計時模式，以大按鈕單手記錄觸牆、出水與違規次數，分數依官方成績單即時計算。另有當日成績紀錄與 CSV、JSON 匯出。">
+<style>
+  :root{
+    --ink:#12262E;
+    --paper:#EEF3F4;
+    --panel:#FFFFFF;
+    --panel-muted:#F4F8F8;
+    --line:#D8E3E4;
+    --line-strong:#C3D3D4;
+    --muted:#5C7178;
+    --teal:#0E7C86;
+    --teal-dark:#0A5F67;
+    --teal-soft:#E1F1EF;
+    --coral:#C1432B;
+    --coral-soft:#FBEAE5;
+    --gold:#E0AC3E;
+    --navy-panel:#0B2430;
+    --navy-panel-2:#123240;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Consolas", "Menlo", monospace;
+  }
+
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --ink:#E7F1F2;
+      --paper:#0B171C;
+      --panel:#132832;
+      --panel-muted:#0F2229;
+      --line:#20393F;
+      --line-strong:#2C4650;
+      --muted:#8FA9AE;
+      --teal:#2BBBB1;
+      --teal-dark:#7FE0D6;
+      --teal-soft:#0F3A38;
+      --coral:#FF7A63;
+      --coral-soft:#3A1A15;
+      --gold:#F0C065;
+      --navy-panel:#071219;
+      --navy-panel-2:#0E2028;
+    }
+  }
+  :root[data-theme="dark"]{
+    --ink:#E7F1F2;
+    --paper:#0B171C;
+    --panel:#132832;
+    --panel-muted:#0F2229;
+    --line:#20393F;
+    --line-strong:#2C4650;
+    --muted:#8FA9AE;
+    --teal:#2BBBB1;
+    --teal-dark:#7FE0D6;
+    --teal-soft:#0F3A38;
+    --coral:#FF7A63;
+    --coral-soft:#3A1A15;
+    --gold:#F0C065;
+    --navy-panel:#071219;
+    --navy-panel-2:#0E2028;
+  }
+
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--font-sans);
+    line-height:1.5;
+    -webkit-tap-highlight-color:transparent;
+    padding-bottom:2rem;
+  }
+
+  h1,h2,h3{ margin:0; font-weight:800; }
+  p{ margin:0; }
+
+  button{ font-family:inherit; }
+  input{ font-family:inherit; }
+
+  :focus-visible{ outline:2px solid var(--teal); outline-offset:2px; }
+
+  /* ---------- Header / Tabs ---------- */
+  .app-header{
+    position:sticky;
+    top:0;
+    z-index:50;
+    background:var(--navy-panel);
+    box-shadow:0 2px 10px rgba(0,0,0,.15);
+  }
+  .app-title{
+    padding:.9rem 1.1rem .4rem;
+    color:#fff;
+  }
+  .app-title h1{
+    font-size:1.15rem;
+    letter-spacing:.01em;
+  }
+  .app-subtitle{
+    color:#9FC2C7;
+    font-size:.78rem;
+    margin-top:.25rem;
+  }
+  .tab-strip{
+    display:flex;
+    gap:.5rem;
+    overflow-x:auto;
+    padding:.6rem 1.1rem .8rem;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+  }
+  .tab-strip::-webkit-scrollbar{ height:6px; }
+  .tab-strip::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.2); border-radius:3px; }
+
+  .tab-btn{
+    flex:0 0 auto;
+    padding:.65rem 1.1rem;
+    border-radius:999px;
+    border:1px solid rgba(255,255,255,.14);
+    background:var(--navy-panel-2);
+    color:#BFD9DC;
+    font-weight:700;
+    font-size:.92rem;
+    cursor:pointer;
+    white-space:nowrap;
+    transition:background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .tab-btn:hover{ border-color:rgba(255,255,255,.3); }
+  .tab-btn.active{
+    background:var(--teal);
+    color:#fff;
+    border-color:var(--teal);
+  }
+
+  /* ---------- Layout ---------- */
+  main#panels{
+    max-width:1000px;
+    margin:0 auto;
+    padding:1rem 1rem 0;
+  }
+  .panel{ display:none; }
+  .panel.active{ display:block; animation:fadeIn .15s ease; }
+  @keyframes fadeIn{ from{ opacity:0; } to{ opacity:1; } }
+
+  .card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:1.1rem 1.2rem;
+    margin-bottom:1rem;
+  }
+  .card-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:.6rem;
+    margin-bottom:.9rem;
+  }
+  .card-header h3{
+    font-size:1rem;
+    color:var(--ink);
+  }
+
+  /* ---------- Event info ---------- */
+  .info-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(170px, 1fr));
+    gap:.8rem 1rem;
+  }
+  .info-field{ min-width:0; }
+  .info-field label{
+    display:block;
+    font-size:.78rem;
+    color:var(--muted);
+    margin-bottom:.3rem;
+  }
+  .info-field input{
+    width:100%;
+    min-width:0;
+    max-width:100%;
+    padding:.65rem .7rem;
+    border:1px solid var(--line-strong);
+    border-radius:9px;
+    font-size:1rem;
+    background:var(--panel);
+    color:var(--ink);
+    box-sizing:border-box;
+  }
+  /* 時間／日期欄位不需要跟其他文字欄位一樣寬，原生選擇器本身已經夠用 */
+  .info-field input[type="time"],
+  .info-field input[type="date"]{
+    width:auto;
+    max-width:10rem;
+  }
+
+  /* ---------- Declared time (triple static) ---------- */
+  .declared-time-field{
+    display:flex;
+    align-items:center;
+    gap:.6rem;
+    background:var(--teal-soft);
+    border-radius:10px;
+    padding:.55rem .8rem;
+  }
+  .declared-time-field label{
+    font-size:.85rem;
+    color:var(--teal-dark);
+    font-weight:700;
+    white-space:nowrap;
+  }
+  .declared-time-field input{
+    width:6.5rem;
+    padding:.5rem .6rem;
+    border:1px solid var(--teal);
+    border-radius:8px;
+    font-family:var(--font-mono);
+    font-size:1rem;
+    text-align:right;
+  }
+  .declared-time-group{
+    display:flex;
+    flex-wrap:wrap;
+    gap:.8rem;
+    margin-bottom:1.1rem;
+  }
+  .time-pair{ display:flex; align-items:center; gap:.35rem; }
+  .time-pair input.time-min-input,
+  .time-pair input.time-sec-input{
+    width:3.6rem;
+    padding:.5rem .5rem;
+    border:1px solid var(--teal);
+    border-radius:8px;
+    font-family:var(--font-mono);
+    font-size:1rem;
+    text-align:right;
+  }
+  .time-pair .unit-label{ color:var(--teal-dark); font-weight:700; }
+
+  /* ---------- Single-button master timer (triple static) ---------- */
+  .master-timer{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:1.2rem;
+  }
+  .master-timer-readout{ display:flex; flex-direction:column; gap:.25rem; }
+  .master-timer-status{ font-size:.86rem; color:var(--muted); font-weight:700; }
+  .master-timer-display{
+    font-family:var(--font-mono);
+    font-size:2.1rem;
+    font-weight:800;
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+  .master-timer-actions{ display:flex; flex-wrap:wrap; gap:.6rem; }
+  .btn-lg{ padding:1rem 1.7rem; font-size:1.05rem; }
+
+  /* ---------- Score table ---------- */
+  .table-scroll{ overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table.score-table, table.history-table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:.94rem;
+    min-width:520px;
+  }
+  table.triple-table{ min-width:580px; }
+  .score-table th, .history-table th{
+    text-align:left;
+    font-size:.76rem;
+    letter-spacing:.02em;
+    color:var(--muted);
+    padding:.5rem .6rem;
+    border-bottom:2px solid var(--line);
+    white-space:nowrap;
+  }
+  .score-table td, .history-table td{
+    padding:.65rem .6rem;
+    border-bottom:1px solid var(--line);
+    vertical-align:middle;
+  }
+  .score-row:hover{ background:#F6FAFA; }
+  .desc-cell{
+    min-width:220px;
+    max-width:320px;
+    line-height:1.45;
+    color:var(--ink);
+  }
+  .badge-cell{ white-space:nowrap; }
+  .badge{
+    display:inline-block;
+    padding:.28rem .6rem;
+    border-radius:7px;
+    font-weight:800;
+    font-family:var(--font-mono);
+    font-size:.84rem;
+    font-variant-numeric:tabular-nums;
+  }
+  .badge-gain{ background:var(--teal-soft); color:var(--teal-dark); }
+  .badge-loss{ background:var(--coral-soft); color:var(--coral); }
+
+  .input-with-unit{ display:flex; align-items:center; gap:.45rem; }
+  input.qty-input{
+    width:6rem;
+    padding:.55rem .6rem;
+    border:1px solid var(--line-strong);
+    border-radius:8px;
+    font-size:1rem;
+    font-family:var(--font-mono);
+    text-align:right;
+    background:var(--panel);
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+  input.qty-input:focus{ border-color:var(--teal); }
+  input.qty-input:disabled{
+    opacity:.65;
+    background:var(--panel-muted);
+    cursor:not-allowed;
+  }
+  .unit-label{ color:var(--muted); font-size:.82rem; white-space:nowrap; }
+  .na-value{ color:var(--muted); font-family:var(--font-mono); font-size:.85rem; }
+  .computed-value{
+    display:inline-block;
+    font-family:var(--font-mono);
+    color:var(--coral);
+    font-weight:700;
+    font-variant-numeric:tabular-nums;
+  }
+  .subtotal-value{
+    font-family:var(--font-mono);
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .switch-label{
+    display:inline-flex;
+    align-items:center;
+    gap:.55rem;
+    cursor:pointer;
+    padding:.4rem .3rem;
+  }
+  .switch-label input[type=checkbox]{
+    width:1.35rem;
+    height:1.35rem;
+    accent-color:var(--coral);
+    cursor:pointer;
+  }
+  .switch-text{ font-size:.9rem; color:var(--muted); font-weight:600; }
+
+  /* ---------- Live timer widgets ---------- */
+  .btn.is-running{
+    background:var(--coral);
+    color:#fff;
+  }
+  .timer-card .timer-group{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:flex-end;
+    gap:1rem;
+  }
+  .timer-hint{
+    font-size:.8rem;
+    color:var(--muted);
+    margin:.6rem 0 0;
+    line-height:1.5;
+  }
+
+  /* ---------- Violations ---------- */
+  .violation-title{
+    font-size:.86rem;
+    color:var(--muted);
+    margin-bottom:.7rem;
+    font-weight:700;
+  }
+  .violation-options{ display:flex; flex-wrap:wrap; gap:.7rem; }
+  .chip-toggle{
+    display:inline-flex;
+    align-items:center;
+    gap:.55rem;
+    padding:.65rem 1.1rem;
+    border:1px solid var(--line-strong);
+    border-radius:999px;
+    cursor:pointer;
+    background:var(--panel);
+    font-weight:700;
+    color:var(--ink);
+    font-size:.92rem;
+  }
+  .chip-toggle input[type=checkbox]{
+    width:1.3rem;
+    height:1.3rem;
+    accent-color:var(--coral);
+    cursor:pointer;
+  }
+  .chip-toggle:has(input:checked){
+    background:var(--coral-soft);
+    border-color:var(--coral);
+    color:var(--coral);
+  }
+
+  /* ---------- Summary / final score ---------- */
+  .summary-panel{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:1.1rem;
+    background:var(--navy-panel);
+    color:#fff;
+    border-radius:14px;
+    padding:1.3rem 1.4rem;
+  }
+  .summary-lines{ display:flex; flex-wrap:wrap; gap:1.6rem; }
+  .summary-line{ display:flex; flex-direction:column; gap:.2rem; }
+  .summary-line .summary-label{ font-size:.78rem; color:#9FC2C7; letter-spacing:.02em; }
+  .summary-line .summary-value{
+    font-family:var(--font-mono);
+    font-size:1.2rem;
+    font-weight:800;
+    color:#fff;
+    font-variant-numeric:tabular-nums;
+  }
+  .final-score-board{ text-align:right; }
+  .final-score-label{ font-size:.8rem; color:#9FC2C7; letter-spacing:.03em; margin-bottom:.15rem; }
+  .final-score-value{
+    font-family:var(--font-mono);
+    font-size:3rem;
+    font-weight:800;
+    color:var(--gold);
+    line-height:1;
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* ---------- Action bar ---------- */
+  .action-bar{
+    display:flex;
+    gap:.75rem;
+    justify-content:flex-end;
+    flex-wrap:wrap;
+    margin:1rem 0 1.5rem;
+  }
+  .btn{
+    padding:.8rem 1.35rem;
+    border-radius:11px;
+    font-size:.98rem;
+    font-weight:800;
+    cursor:pointer;
+    border:1px solid transparent;
+    transition:filter .12s ease, opacity .12s ease;
+  }
+  .btn:hover{ filter:brightness(.96); }
+  .btn:disabled{ opacity:.6; cursor:default; }
+  .btn-primary{ background:var(--teal); color:#fff; }
+  .btn-secondary{ background:var(--panel); border-color:var(--line-strong); color:var(--ink); }
+  .btn-danger{ background:var(--coral); color:#fff; }
+  .btn-small{ padding:.45rem .8rem; font-size:.82rem; border-radius:8px; }
+
+  /* ---------- History ---------- */
+  .history-section{
+    max-width:1000px;
+    margin:1.5rem auto 0;
+    padding:0 1rem;
+  }
+  .history-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    flex-wrap:wrap;
+    gap:.8rem;
+    margin-bottom:.9rem;
+  }
+  .history-header h2{ font-size:1.05rem; }
+  .history-actions-bar{ display:flex; flex-wrap:wrap; gap:.6rem; }
+  .history-table{ background:var(--panel); border-radius:12px; overflow:hidden; }
+  .history-table thead tr{ background:var(--panel-muted); }
+  .history-actions{ display:flex; gap:.5rem; white-space:nowrap; }
+  .empty-row td{ text-align:center; color:var(--muted); padding:1.4rem; }
+  .mono{ font-family:var(--font-mono); font-variant-numeric:tabular-nums; }
+  .strong{ font-weight:800; }
+
+  .history-table-wrapper{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    overflow:hidden;
+  }
+  .history-table-wrapper .table-scroll{ padding:0; }
+  .history-table{ min-width:640px; margin:0; border-radius:0; }
+
+  /* ---------- Footer ---------- */
+  .app-footer{
+    max-width:1000px;
+    margin:2rem auto 0;
+    padding:0 1.1rem;
+    color:var(--muted);
+    font-size:.76rem;
+  }
+
+  /* ---------- Custom confirm/alert dialog (native confirm()/alert() may be blocked
+     when this page runs inside a sandboxed viewer, so we don't rely on them) ---------- */
+  .modal-overlay{
+    display:none;
+    position:fixed;
+    inset:0;
+    background:rgba(7,18,25,.55);
+    align-items:center;
+    justify-content:center;
+    padding:1.2rem;
+    z-index:1000;
+  }
+  .modal-overlay.open{ display:flex; }
+  .modal-box{
+    background:var(--panel);
+    border-radius:14px;
+    padding:1.4rem 1.5rem;
+    max-width:24rem;
+    width:100%;
+    box-shadow:0 20px 50px rgba(0,0,0,.3);
+  }
+  .modal-message{
+    font-size:1rem;
+    color:var(--ink);
+    line-height:1.6;
+    margin:0 0 1.3rem;
+    white-space:pre-line;
+  }
+  .modal-actions{
+    display:flex;
+    justify-content:flex-end;
+    gap:.7rem;
+  }
+
+  /* ---------- 現場計時卡（頁面內入口） ---------- */
+  .live-card-state{ font-weight:800; font-size:.86rem; color:var(--teal-dark); }
+  .live-card-state.is-active{ color:var(--coral); }
+  .live-card-desc{ color:var(--muted); font-size:.86rem; line-height:1.6; margin-bottom:.9rem; }
+  .live-card-desc ol{ margin:.35rem 0 0; padding-left:1.3rem; }
+  .live-open-btn{ min-width:14rem; }
+  .live-sync-note{
+    display:none;
+    margin:0 0 .8rem;
+    padding:.6rem .85rem;
+    border-radius:9px;
+    background:var(--teal-soft);
+    color:var(--teal-dark);
+    font-size:.84rem;
+    font-weight:700;
+    line-height:1.5;
+  }
+  .panel.live-locked .live-sync-note{ display:block; }
+
+  /* ---------- 現場計時全螢幕（裁判移動中、單手操作） ---------- */
+  html.live-open, html.live-open body{ overflow:hidden; }
+  .live{
+    position:fixed;
+    inset:0;
+    z-index:900;
+    display:none;
+    flex-direction:column;
+    background:#0A1B22;
+    color:#fff;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    -webkit-user-select:none;
+    user-select:none;
+    touch-action:manipulation;
+    overscroll-behavior:contain;
+  }
+  .live.open{ display:flex; }
+  .live button{ font-family:inherit; touch-action:manipulation; -webkit-touch-callout:none; cursor:pointer; }
+  .live-top{ display:flex; align-items:center; gap:.5rem; padding:.5rem .7rem; flex:0 0 auto; }
+  .live-title{ flex:1; min-width:0; text-align:center; font-weight:800; font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .live-icon-btn{
+    min-height:2.75rem;
+    padding:0 .8rem;
+    border-radius:10px;
+    border:1px solid rgba(255,255,255,.22);
+    background:rgba(255,255,255,.08);
+    color:#fff;
+    font-weight:800;
+    font-size:.92rem;
+    white-space:nowrap;
+  }
+  .live-main{ flex:1; min-height:0; display:flex; flex-direction:column; }
+  .live-left{ flex:1; min-height:0; display:flex; flex-direction:column; }
+  .live-status{
+    flex:0 0 auto;
+    margin:0 .7rem;
+    border-radius:16px;
+    padding:.7rem 1rem .8rem;
+    background:#37525C;
+    transition:background .2s ease;
+  }
+  .live[data-ph="dive"] .live-status{ background:#0F4C8A; }
+  .live[data-ph="surface"] .live-status{ background:#8F5A00; }
+  .live[data-ph="proc"] .live-status{ background:#6B3FA0; }
+  .live[data-ph="wait"] .live-status{ background:#37525C; }
+  .live[data-ph="done"] .live-status{ background:#1F7A4D; }
+  .live[data-alarm="1"] .live-status{ background:#B3261E; animation:liveBlink .8s steps(2) infinite; }
+  @keyframes liveBlink{ 50%{ filter:brightness(1.35); } }
+  .live-phase{ font-size:1.2rem; font-weight:800; line-height:1.3; }
+  .live-clock-label{ font-size:.8rem; font-weight:700; opacity:.85; margin-top:.35rem; }
+  .live-clock{
+    font-family:var(--font-mono);
+    font-size:clamp(3rem, 16vw, 5.5rem);
+    font-weight:800;
+    line-height:1.05;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:-.02em;
+  }
+  .live-info{ display:flex; flex-wrap:wrap; gap:.2rem 1rem; font-size:.95rem; font-weight:700; margin-top:.25rem; }
+  .live-info b{ font-family:var(--font-mono); color:#FFE08A; }
+  .live-cue{ margin-top:.3rem; font-weight:800; font-size:1rem; min-height:1.35em; color:#FFE08A; }
+  .live-body{ flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:.7rem; }
+  .live-vios{ display:flex; gap:.5rem; margin-bottom:.6rem; }
+  .live-vio{
+    flex:1;
+    min-height:3rem;
+    border-radius:12px;
+    border:2px solid rgba(255,255,255,.25);
+    background:transparent;
+    color:#fff;
+    font-weight:800;
+    font-size:.95rem;
+  }
+  .live-vio.on{ background:#C1432B; border-color:#FF8A73; }
+  .live-counters{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:.6rem; }
+  .live-ctr{
+    position:relative;
+    min-height:5.6rem;
+    border-radius:16px;
+    border:2px solid rgba(255,255,255,.18);
+    background:#173845;
+    color:#fff;
+    text-align:left;
+    padding:.6rem .8rem;
+    display:flex;
+    flex-direction:column;
+    justify-content:space-between;
+    gap:.2rem;
+  }
+  .live-ctr.wide{ grid-column:1 / -1; }
+  .live-ctr.big{ min-height:9rem; }
+  .live-ctr.rel{ border-color:#FFD166; box-shadow:inset 0 0 0 2px rgba(255,209,102,.4); }
+  .live-ctr.dim{ opacity:.55; }
+  .live-ctr.on{ background:#C1432B; border-color:#FF8A73; }
+  .live-ctr.maxed{ opacity:.45; }
+  .ctr-name{ font-size:1.05rem; font-weight:800; line-height:1.25; padding-right:3rem; }
+  .ctr-sub{ font-size:.78rem; opacity:.8; }
+  .ctr-pts{
+    position:absolute; top:.5rem; right:.6rem;
+    font-family:var(--font-mono); font-weight:800; font-size:.85rem;
+    padding:.1rem .45rem; border-radius:6px; background:rgba(0,0,0,.28);
+  }
+  .ctr-count{ font-family:var(--font-mono); font-size:2.1rem; font-weight:800; line-height:1; align-self:flex-end; }
+  .live-ctr.big .ctr-count{ font-size:3.6rem; }
+  .live-note{ opacity:.85; font-size:.92rem; line-height:1.6; padding:.4rem .2rem; }
+  .live-actions{
+    flex:0 0 auto;
+    display:grid;
+    grid-template-columns:5.6rem minmax(0, 1fr);
+    gap:.6rem;
+    padding:.6rem .7rem .8rem;
+  }
+  .live-actions .span-all{ grid-column:1 / -1; }
+  .live-btn{ border:none; border-radius:18px; color:#fff; font-weight:800; line-height:1.25; padding:.5rem .7rem; }
+  .live-primary{ min-height:6.5rem; font-size:1.35rem; background:#0E9F8E; box-shadow:0 4px 0 rgba(0,0,0,.35); }
+  .live-primary.is-finish{ background:#1F7A4D; }
+  .live-primary.is-start{ background:#0E7C86; }
+  .live-secondary{ min-height:3.6rem; font-size:1.05rem; background:#3C5A66; }
+  .live-secondary.is-alt{ background:#8F5A00; }
+  .live-undo{
+    min-height:6.5rem; background:#24414C; font-size:1rem;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.25rem;
+  }
+  .live-undo small{ font-size:.68rem; font-weight:700; opacity:.8; line-height:1.2; max-width:100%; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .live-btn:disabled{ opacity:.35; }
+  .live-btn:active, .live-ctr:active, .live-vio:active, .live-chip:active{ transform:scale(.97); }
+  .live-flash{ position:fixed; inset:0; pointer-events:none; z-index:950; opacity:0; background:#fff; }
+  .live-flash.go{ animation:liveFlash .3s ease-out; }
+  .live-flash.warn{ background:#FF3B30; }
+  .live-flash.end{ background:#3DDC84; }
+  @keyframes liveFlash{ from{ opacity:.38; } to{ opacity:0; } }
+  .live-toast{
+    position:fixed; left:50%; transform:translateX(-50%);
+    bottom:calc(8.5rem + env(safe-area-inset-bottom));
+    max-width:90vw;
+    background:rgba(0,0,0,.85); color:#fff;
+    padding:.6rem 1.1rem; border-radius:999px;
+    font-weight:800; font-size:1rem;
+    z-index:960; opacity:0; transition:opacity .15s ease; pointer-events:none;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .live-toast.show{ opacity:1; }
+
+  /* 設定／結束確認畫面 */
+  .live-form{ display:flex; flex-direction:column; gap:1rem; }
+  .live-field > label{ display:block; font-weight:800; margin-bottom:.45rem; }
+  .live-field .hint{ font-size:.8rem; opacity:.8; margin-top:.35rem; line-height:1.5; }
+  .live-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+  .live-chip{
+    min-width:3.6rem; min-height:3rem; padding:0 .9rem;
+    border-radius:12px; border:2px solid rgba(255,255,255,.25);
+    background:transparent; color:#fff; font-weight:800; font-size:1.05rem;
+  }
+  .live-chip.on{ background:#0E9F8E; border-color:#0E9F8E; }
+  .live-chip.on.bad{ background:#C1432B; border-color:#FF8A73; }
+  .live-num{
+    width:6.5rem; min-height:3rem; padding:0 .6rem;
+    font-size:1.3rem; font-family:var(--font-mono); text-align:right;
+    border-radius:10px; border:2px solid rgba(255,255,255,.3);
+    background:#0F2A34; color:#fff;
+  }
+  .live-stepper{ display:flex; align-items:center; gap:.7rem; }
+  .live-step-val{ min-width:3rem; text-align:center; font-family:var(--font-mono); font-size:1.7rem; font-weight:800; }
+  .live-steps{ margin:0; padding-left:1.2rem; line-height:1.7; opacity:.9; font-size:.92rem; }
+  .live-warn{ background:rgba(193,67,43,.25); border:1px solid #FF8A73; border-radius:10px; padding:.6rem .8rem; font-weight:700; font-size:.9rem; line-height:1.5; }
+  .live-sum{ width:100%; border-collapse:collapse; font-size:.92rem; }
+  .live-sum td{ padding:.5rem .2rem; border-bottom:1px solid rgba(255,255,255,.12); vertical-align:top; }
+  .live-sum td:last-child{ text-align:right; font-family:var(--font-mono); font-weight:800; white-space:nowrap; padding-left:.6rem; }
+  .live-sum .q{ font-family:var(--font-mono); font-size:.85rem; opacity:.8; margin-top:.15rem; }
+  .live-sum-line{ display:flex; justify-content:space-between; padding:.5rem .2rem; font-weight:700; }
+  .live-sum-line span:last-child{ font-family:var(--font-mono); }
+  .live-final{ display:flex; justify-content:space-between; align-items:baseline; margin-top:.4rem; padding:0 .2rem; }
+  .live-final .v{ font-family:var(--font-mono); font-size:2.6rem; font-weight:800; color:#F0C065; }
+
+  /* 錄影列：現場計時「開始」就同時錄影，結束就停止 */
+  .live-cam{
+    flex:0 0 auto;
+    display:flex; align-items:center; gap:.6rem;
+    margin:0 .7rem .5rem; padding:.35rem .5rem;
+    min-height:3.2rem;
+    border-radius:12px; background:rgba(255,255,255,.06);
+  }
+  .live-cam video{ display:none; flex:0 0 auto; width:4.6rem; height:3.4rem; object-fit:cover; border-radius:8px; background:#000; }
+  .live-cam.has-prev video{ display:block; }
+  .live-cam-text{ flex:1; min-width:0; font-size:.85rem; font-weight:700; line-height:1.35; -webkit-user-select:text; user-select:text; overflow-wrap:anywhere; }
+  .live-cam-text.is-warn{ color:#FFD166; }
+  .rec-dot{ display:inline-block; width:.7rem; height:.7rem; border-radius:50%; background:#FF3B30; margin-right:.4rem; vertical-align:-.05rem; animation:liveBlink 1s steps(2) infinite; }
+  .live-cam-btn{
+    flex:0 0 auto; min-height:2.75rem; padding:0 .75rem;
+    border-radius:10px; border:1px solid rgba(255,255,255,.22);
+    background:rgba(255,255,255,.08); color:#fff;
+    font-weight:800; font-size:.88rem; white-space:nowrap;
+  }
+  .live-cam-btn.on{ background:#0E7C86; border-color:#2BBBB1; }
+  .live-clip{ background:rgba(255,255,255,.06); border-radius:12px; padding:.7rem; }
+  .live-clip video, .clip-item video{ display:block; width:100%; max-height:45vh; margin:.5rem 0; background:#000; border-radius:8px; }
+  .clip-title{ font-weight:800; font-size:.92rem; overflow-wrap:anywhere; }
+  .clip-meta{ color:var(--muted); font-size:.8rem; }
+  .live .clip-meta{ color:inherit; opacity:.75; }
+  .clip-actions{ display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+  .clip-saved{ font-weight:800; font-size:.85rem; color:var(--teal); }
+  .live .clip-saved{ color:#7FE0D6; }
+  .clips-note{ color:var(--muted); font-size:.84rem; margin:0 0 .8rem; }
+  .clip-item{ background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:.9rem 1rem; margin-bottom:.8rem; }
+
+  @media (min-width:900px){
+    .live-counters{ grid-template-columns:repeat(3, minmax(0, 1fr)); }
+  }
+  /* 橫向（iPad 橫式、手機橫拿）：左邊狀態＋違規按鈕，右邊大按鈕，右手拇指可及 */
+  @media (orientation:landscape) and (min-width:700px){
+    .live-main{ flex-direction:row; }
+    .live-actions{
+      width:34%; max-width:24rem;
+      display:flex; flex-direction:column;
+      padding:0 .7rem .8rem 0;
+    }
+    .live-actions .live-primary{ flex:1 1 auto; order:1; }
+    .live-actions .live-secondary{ order:2; }
+    .live-actions .live-undo{ order:3; min-height:4rem; flex-direction:row; }
+  }
+  /* 矮螢幕（小手機、手機橫拿）：壓縮高度，避免要捲動 */
+  @media (max-height:700px){
+    .live-status{ padding:.5rem .9rem .6rem; }
+    .live-phase{ font-size:1.05rem; }
+    .live-clock{ font-size:clamp(2.4rem, 12vw, 3.6rem); }
+    .live-ctr{ min-height:4.6rem; }
+    .live-ctr.big{ min-height:6.5rem; }
+    .live-primary, .live-undo{ min-height:5.4rem; }
+    .live-secondary{ min-height:3.1rem; }
+  }
+  @media (max-height:460px){
+    .live-top{ padding:.3rem .6rem; }
+    .live-cam{ min-height:2.6rem; padding:.2rem .4rem; margin-bottom:.3rem; }
+    .live-cam video{ width:3.4rem; height:2.4rem; }
+    .live-clock{ font-size:2.3rem; }
+    .live-info{ font-size:.85rem; }
+    .live-ctr{ min-height:3.8rem; }
+    .ctr-count{ font-size:1.6rem; }
+    .live-ctr.big .ctr-count{ font-size:2.4rem; }
+  }
+
+  @media (max-width:600px){
+    .final-score-value{ font-size:2.3rem; }
+    .final-score-board{ text-align:left; }
+    .summary-panel{ flex-direction:column; align-items:flex-start; }
+    .action-bar{ justify-content:stretch; }
+    .action-bar .btn{ flex:1 1 auto; text-align:center; }
+    .card{ padding:.9rem .9rem; }
+    .master-timer{ flex-direction:column; align-items:flex-start; }
+    .master-timer-display{ font-size:1.7rem; }
+    .master-timer-actions .btn{ flex:1 1 auto; text-align:center; }
+    .modal-actions{ flex-direction:column-reverse; }
+    .modal-actions:has(button:nth-child(3)){ flex-direction:column; }
+    .modal-actions .btn{ width:100%; }
+    .live-open-btn{ width:100%; }
+
+    /* 手機直立：計分表 / 歷史紀錄表改為卡片式堆疊，避免橫向捲動 */
+    .table-scroll{ overflow-x:visible; }
+    table.score-table, table.history-table{ min-width:0; }
+
+    .score-table thead, .history-table thead{ display:none; }
+    .score-table tbody, .history-table tbody{ display:block; }
+    .score-table tr, .history-table tbody tr{ display:block; }
+
+    .score-row, .history-table tbody tr:not(.empty-row){
+      background:var(--panel);
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:.7rem .85rem;
+      margin-bottom:.6rem;
+    }
+
+    .score-table td, .history-table td{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:.7rem;
+      padding:.32rem 0;
+      border-bottom:none;
+    }
+    .score-table td[data-label]::before,
+    .history-table td[data-label]::before{
+      content:attr(data-label);
+      font-size:.72rem;
+      font-weight:700;
+      color:var(--muted);
+      flex:0 0 auto;
+    }
+    .score-table td.desc-cell{
+      display:block;
+      font-weight:700;
+      max-width:none;
+      min-width:0;
+      padding-bottom:.5rem;
+      margin-bottom:.35rem;
+      border-bottom:1px dashed var(--line);
+    }
+    .score-table .input-with-unit, .score-table .switch-label{ justify-content:flex-end; }
+    .history-table td.history-actions{ justify-content:flex-end; }
+    .history-table tr.empty-row td{ display:block; text-align:center; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="app-title">
+    <h1>SSI 自由潛水挑戰賽計分工具</h1>
+    <p class="app-subtitle">裁判計分作業・離線可用・資料保存於本機瀏覽器</p>
+  </div>
+  <nav class="tab-strip" id="tab-bar" aria-label="賽制選擇"></nav>
+</header>
+
+<main id="panels"></main>
+
+<section class="history-section" id="clips-section" hidden>
+  <div class="history-header">
+    <h2>本次錄影</h2>
+  </div>
+  <p class="clips-note">影片只放在這個頁面裡，重新整理或關閉頁面就會消失。請先按「存到照片／分享」或「下載」存出來。</p>
+  <div id="clips-list"></div>
+</section>
+
+<section class="history-section">
+  <div class="history-header">
+    <h2>當日計分歷史紀錄</h2>
+    <div class="history-actions-bar">
+      <button type="button" class="btn btn-secondary" id="export-history-btn">匯出當日紀錄</button>
+      <button type="button" class="btn btn-danger" id="clear-history-btn">清除歷史紀錄</button>
+    </div>
+  </div>
+  <div class="history-table-wrapper">
+    <div class="table-scroll">
+      <table class="history-table">
+        <thead>
+          <tr>
+            <th>時間</th><th>賽制</th><th>參賽者姓名</th><th>得分小記</th><th>違規</th><th>最終分數</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody">
+          <tr class="empty-row"><td colspan="7">今日尚無紀錄</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<footer class="app-footer">
+  <p>計分規則依據 SSI International GmbH 自由潛水挑戰賽官方成績單（2025 版，文件編號 53228551）。本工具僅供裁判計分輔助使用，正式成績仍以官方書面成績單為準。</p>
+</footer>
+
+<!-- 現場計時全螢幕：裁判移動中單手操作 -->
+<div class="live" id="live" role="dialog" aria-modal="true" aria-label="現場計時">
+  <div class="live-top">
+    <button type="button" class="live-icon-btn" data-live="close">‹ 收起</button>
+    <div class="live-title" id="live-title"></div>
+    <button type="button" class="live-icon-btn" data-live="sound" id="live-sound">🔇 聲音</button>
+    <button type="button" class="live-icon-btn" data-live="end" id="live-end">結束</button>
+  </div>
+  <div class="live-cam" id="live-cam">
+    <video id="live-cam-prev" playsinline muted autoplay></video>
+    <div class="live-cam-text" id="live-cam-text" aria-live="polite"></div>
+    <button type="button" class="live-cam-btn" data-live="video" id="live-video">🎥 錄影：開</button>
+  </div>
+  <div class="live-main">
+    <div class="live-left">
+      <div class="live-status" id="live-status" aria-live="polite"></div>
+      <div class="live-body" id="live-body"></div>
+    </div>
+    <div class="live-actions" id="live-actions"></div>
+  </div>
+</div>
+<div class="live-flash" id="live-flash"></div>
+<div class="live-toast" id="live-toast"></div>
+
+<div class="modal-overlay" id="app-modal-overlay">
+  <div class="modal-box">
+    <p class="modal-message" id="app-modal-message"></p>
+    <div class="modal-actions" id="app-modal-actions"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* =========================================================
+     1. 資料設定：9 種賽制計分規則（單一事實來源）
+     三次靜態閉氣沿用單鍵計時卡；其他 8 項改用「現場計時」全螢幕
+     （規格見第 10 節 LIVE_SPECS），計時與次數會自動帶入下方計分表。
+     ========================================================= */
+  var INFO_FIELDS = [
+    { key:'name',            label:'參賽者姓名',                 type:'text' },
+    { key:'eventLocation',   label:'活動名稱及地點',             type:'text' },
+    { key:'certLevel',       label:'參賽者認證等級',             type:'text' },
+    { key:'certOrgNumber',   label:'參賽者認證機構及認證編號',   type:'text' },
+    { key:'startTime',       label:'開始時間 (hh:mm:ss)',        type:'time' },
+    { key:'judgeName',       label:'裁判姓名',                   type:'text' },
+    { key:'date',            label:'日期',                       type:'date' }
+  ];
+
+  var CONFIG = [
+    {
+      id:'distance-attack', name:'距離衝刺', type:'standard', hasViolations:true,
+      rows:[
+        { id:'meters',        desc:'動態閉氣潛水和水面游泳期間完成的每米得分', value:0.5,  unit:'公尺', type:'number' },
+        { id:'apnea_over5s',  desc:'水面游泳期間，任何動態閉氣潛水或閉氣超過5秒', value:-5,  unit:'次', type:'number' },
+        { id:'not_sub_1_5m',  desc:'動態閉氣潛水開始時，潛水員在到達1.5米標記前未能將呼吸道潛入水中', value:-20, unit:'次', type:'number' },
+        { id:'surface_early', desc:'潛水員在完成動態閉氣潛水的全程距離前浮出水面', value:-20, unit:'次', type:'number' }
+      ]
+    },
+    {
+      id:'time-attack', name:'計時衝刺', type:'standard', hasViolations:true,
+      rows:[
+        { id:'meters',        desc:'動態閉氣潛水和水面游泳期間完成的每米得分', value:1,    unit:'公尺', type:'number' },
+        { id:'time_penalty',  desc:'用於完成目標距離的每秒懲罰', value:-0.1, unit:'秒', type:'number' },
+        { id:'apnea_over5s',  desc:'水面游泳期間，任何動態閉氣潛水或閉氣超過5秒', value:-5,  unit:'次', type:'number' },
+        { id:'not_sub_1_5m',  desc:'動態閉氣潛水開始時，潛水員在到達1.5米標記前未能將呼吸道潛入水中', value:-20, unit:'次', type:'number' },
+        { id:'surface_early', desc:'潛水員在完成動態閉氣潛水的全程距離前浮出水面', value:-20, unit:'次', type:'number' },
+        { id:'not_finish_400',desc:'400m未完成', value:-50, unit:'', type:'checkbox' }
+      ]
+    },
+    {
+      id:'cross-discipline', name:'跨領域', type:'standard', hasViolations:true,
+      rows:[
+        { id:'apnea_seconds',   desc:'每秒閉氣時間得分', value:1,    unit:'秒', type:'number' },
+        { id:'swim_breath',     desc:'水面游泳 & 呼吸時間', value:-0.5, unit:'秒', type:'number' },
+        { id:'apnea_over5s',    desc:'水面游泳期間，任何動態閉氣潛水或閉氣超過5秒', value:-5,  unit:'次', type:'number' },
+        { id:'surface_early',   desc:'潛水員在完成動態閉氣潛水的全程距離前浮出水面', value:-20, unit:'次', type:'number' },
+        { id:'not_finished',    desc:'表現未完成', value:-100, unit:'', type:'checkbox' }
+      ]
+    },
+    {
+      id:'triple-static', name:'三次靜態閉氣', type:'triple-static', hasViolations:true,
+      timerCard:{
+        title:'⏱ 三次嘗試計時（單鍵操作）',
+        hint:'每次嘗試何時結束由裁判人工判斷後按下同一顆按鈕記錄；停止一次嘗試會自動開始下一段 30 秒休息計時，開始下一次嘗試會自動停止休息計時並換算超時秒數。',
+        steps:[
+          { buttonLabel:'開始 #1 閉氣計時',       statusLabel:'尚未開始',                       startTimer:'triple-static__timer__attempt1' },
+          { buttonLabel:'停止 #1（記錄閉氣秒數）', statusLabel:'第 1 次閉氣計時中',               stopTimer:'triple-static__timer__attempt1', startTimer:'triple-static__timer__rest12' },
+          { buttonLabel:'開始 #2 閉氣計時',       statusLabel:'休息計時中（超過 30 秒開始扣分）', stopTimer:'triple-static__timer__rest12',   startTimer:'triple-static__timer__attempt2' },
+          { buttonLabel:'停止 #2（記錄閉氣秒數）', statusLabel:'第 2 次閉氣計時中',               stopTimer:'triple-static__timer__attempt2', startTimer:'triple-static__timer__rest23' },
+          { buttonLabel:'開始 #3 閉氣計時',       statusLabel:'休息計時中（超過 30 秒開始扣分）', stopTimer:'triple-static__timer__rest23',   startTimer:'triple-static__timer__attempt3' },
+          { buttonLabel:'停止 #3（記錄閉氣秒數）', statusLabel:'第 3 次閉氣計時中',               stopTimer:'triple-static__timer__attempt3' }
+        ]
+      }
+    },
+    {
+      id:'no-fins-glide', name:'無蹼滑行', type:'standard', hasViolations:true,
+      rows:[
+        { id:'meters',        desc:'動態無蹼潛水期間完成的每米', value:6,    unit:'公尺', type:'number' },
+        { id:'apnea_seconds', desc:'每秒閉氣時間', value:-0.5, unit:'秒', type:'number' },
+        { id:'limb_move',     desc:'每次手臂或腿部動作', value:-5,   unit:'次', type:'number' },
+        { id:'not_sub_1_5m',  desc:'表現開始時，潛水員在到達1.5米標記前未能將氣道潛入水中', value:-20, unit:'', type:'checkbox' },
+        { id:'not_finished',  desc:'表現未完成', value:-100, unit:'', type:'checkbox' }
+      ]
+    },
+    {
+      id:'bottom-crawl', name:'底部爬行', type:'standard', hasViolations:true,
+      rows:[
+        { id:'apnea_seconds',    desc:'每秒閉氣時間得分', value:0.2, unit:'秒', type:'number' },
+        { id:'lost_contact',     desc:'失去與底部肢體接觸', value:-5,  unit:'次', type:'number' },
+        { id:'stop_over1s',      desc:'每次停止超過一秒', value:-5,  unit:'次', type:'number' },
+        { id:'distance_not_fin', desc:'距離未完成', value:-10, unit:'', type:'checkbox' },
+        { id:'not_sub_1_5m',     desc:'表現開始時，潛水員在到達1.5米標記前未能將氣道潛入水中', value:-20, unit:'', type:'checkbox' }
+      ]
+    },
+    {
+      id:'shallow-rescue', name:'淺水救援', type:'standard', hasViolations:false,
+      rows:[
+        { id:'time_under_limit', desc:'短於救援時間限制的每秒', value:5,   unit:'秒', type:'number' },
+        { id:'blow_tap_talk',    desc:'每次吹-拍-說得分（最多5次）', value:30,  unit:'次', type:'number', max:5 },
+        { id:'rescue_breath',    desc:'每次救援呼吸得分（最多2次）', value:30,  unit:'次', type:'number', max:2 },
+        { id:'performance_time',   desc:'表現的每秒', value:-1,  unit:'秒', type:'number' },
+        { id:'splash_face',        desc:'每次水花濺到被救者臉上', value:-5,  unit:'次', type:'number' },
+        { id:'object_assist',      desc:'使用來自附近物體的協助（如浮標、潛水線、牆壁或底部）', value:-10, unit:'次', type:'number' }
+      ]
+    },
+    {
+      id:'speed-vertical-horizontal', name:'垂直&水平速度', type:'standard', hasViolations:true,
+      rows:[
+        { id:'depth_meters', desc:'達到的每米深度', value:5,    unit:'公尺', type:'number' },
+        { id:'tags',         desc:'帶到水面的每個底板標籤', value:5, unit:'張', type:'number' },
+        { id:'total_time',   desc:'總表現時間的每秒', value:-0.5, unit:'秒', type:'number' }
+      ]
+    },
+    {
+      id:'deep-rescue', name:'深水救援', type:'standard', hasViolations:false,
+      rows:[
+        { id:'brought_to_surface', desc:'從救援深度帶被救者至水面', value:30, unit:'', type:'checkbox' },
+        { id:'blow_tap_talk',      desc:'每次吹-拍-說程序（最多5次）', value:30, unit:'次', type:'number', max:5 },
+        { id:'rescue_breath',      desc:'每次救援呼吸得分（最多2次）', value:30, unit:'次', type:'number', max:2 },
+        { id:'performance_time',   desc:'表現的每秒', value:-1,  unit:'秒', type:'number' },
+        { id:'splash_face',        desc:'每次水花濺到被救者臉上', value:-5,  unit:'次', type:'number' },
+        { id:'object_assist',      desc:'使用來自附近物體的協助（如浮標、潛水線、牆壁或底部）', value:-10, unit:'次', type:'number' }
+      ]
+    }
+  ];
+
+  var HISTORY_KEY = 'ssi_score_history';
+  var EVENT_INFO_ID = 'event-info';
+  var historyData = [];
+
+  /* 計時器狀態與綁定登錄表：timerId -> {running, elapsed, handle, startedAt} */
+  var timers = {};
+  var TIMER_BINDINGS = {};   // timerId -> function(elapsedSeconds){ ... 寫回欄位並觸發重新計算 ... }
+  var TIMER_INPUT_IDS = {};  // timerId -> [受計時器控制而暫時鎖定的 input id, ...]
+
+  /* 單鍵計時卡的步驟登錄表：discId -> steps（見「單鍵計時卡引擎」一節） */
+  var TIMER_CARD_STEPS = {};
+  var timerCardStepIndex = {};
+
+  /* =========================================================
+     2. 共用工具函式
+     ========================================================= */
+  function $(id){ return document.getElementById(id); }
+
+  function escapeHtml(str){
+    return String(str === null || str === undefined ? '' : str).replace(/[&<>"']/g, function(ch){
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[ch];
+    });
+  }
+
+  function formatSigned(v){
+    return (v > 0 ? '+' : '') + String(v);
+  }
+
+  function roundTo2(n){
+    var num = Number(n) || 0;
+    return Math.round((num + Number.EPSILON) * 100) / 100;
+  }
+
+  function formatNumber(n){
+    return roundTo2(n).toFixed(2);
+  }
+
+  function formatDateLocal(date){
+    var y = date.getFullYear();
+    var m = String(date.getMonth() + 1).padStart(2, '0');
+    var d = String(date.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function formatTimestamp(date){
+    var datePart = formatDateLocal(date);
+    var h = String(date.getHours()).padStart(2, '0');
+    var mi = String(date.getMinutes()).padStart(2, '0');
+    var s = String(date.getSeconds()).padStart(2, '0');
+    return datePart + ' ' + h + ':' + mi + ':' + s;
+  }
+
+  function genId(){
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  /* 讀取數量輸入的安全值：空值/NaN/負數一律視為 0，並套用上限 */
+  function getNumberValue(el){
+    if (!el) return 0;
+    var num = parseFloat(el.value);
+    if (isNaN(num) || num < 0) return 0;
+    var maxAttr = el.getAttribute('max');
+    if (maxAttr !== null && maxAttr !== ''){
+      var maxVal = parseFloat(maxAttr);
+      if (!isNaN(maxVal) && num > maxVal) return maxVal;
+    }
+    return num;
+  }
+
+  /* 即時輸入時的校正：負數即時歸零、超過上限即時阻擋 */
+  function sanitizeLiveInput(el){
+    if (!el || el.type !== 'number') return;
+    var raw = el.value;
+    if (raw === '' || raw === '-') return; // 讓使用者可以繼續輸入
+    var num = parseFloat(raw);
+    if (isNaN(num)) return;
+    var corrected = num;
+    if (corrected < 0) corrected = 0;
+    var maxAttr = el.getAttribute('max');
+    if (maxAttr !== null && maxAttr !== ''){
+      var maxVal = parseFloat(maxAttr);
+      if (!isNaN(maxVal) && corrected > maxVal) corrected = maxVal;
+    }
+    if (corrected !== num){
+      el.value = corrected;
+    }
+  }
+
+  function findDiscipline(discId){
+    for (var i = 0; i < CONFIG.length; i++){
+      if (CONFIG[i].id === discId) return CONFIG[i];
+    }
+    return null;
+  }
+
+  function findRow(disc, rowId){
+    if (!disc || !disc.rows) return null;
+    for (var i = 0; i < disc.rows.length; i++){
+      if (disc.rows[i].id === rowId) return disc.rows[i];
+    }
+    return null;
+  }
+
+  /* =========================================================
+     2a. 自訂確認／提示／選項對話框
+     不使用瀏覽器原生 confirm()/alert()：這份頁面可能被發布成
+     Artifact 後在受限的檢視環境中開啟，原生對話框可能被封鎖、
+     直接回傳 false 而讓「重設」「清空」等按鈕看起來毫無反應。
+     ========================================================= */
+  var modalButtonCallbacks = [];
+
+  function renderModalActions(buttons){
+    var actionsEl = $('app-modal-actions');
+    actionsEl.innerHTML = buttons.map(function(btn, idx){
+      var cls = btn.kind === 'primary' ? 'btn-primary' : (btn.kind === 'danger' ? 'btn-danger' : 'btn-secondary');
+      return '<button type="button" class="btn ' + cls + '" data-modal-btn-index="' + idx + '">' + escapeHtml(btn.label) + '</button>';
+    }).join('');
+    modalButtonCallbacks = buttons.map(function(b){ return b.onClick; });
+  }
+
+  function openModal(message, buttons){
+    $('app-modal-message').textContent = message;
+    renderModalActions(buttons);
+    $('app-modal-overlay').classList.add('open');
+  }
+
+  function showConfirmDialog(message, onConfirm){
+    openModal(message, [
+      { label:'取消', kind:'secondary', onClick:null },
+      { label:'確定', kind:'primary', onClick:onConfirm }
+    ]);
+  }
+
+  function showAlertDialog(message){
+    openModal(message, [
+      { label:'知道了', kind:'primary', onClick:null }
+    ]);
+  }
+
+  /* choices: [{label, kind, onClick}, ...] — 「取消」按鈕會自動加在最後 */
+  function showChoiceDialog(message, choices){
+    var buttons = choices.map(function(c){
+      return { label:c.label, kind:c.kind || 'secondary', onClick:c.onClick };
+    });
+    buttons.push({ label:'取消', kind:'secondary', onClick:null });
+    openModal(message, buttons);
+  }
+
+  function hideModal(){
+    $('app-modal-overlay').classList.remove('open');
+    modalButtonCallbacks = [];
+  }
+
+  function bindModalEvents(){
+    $('app-modal-actions').addEventListener('click', function(e){
+      var btn = e.target.closest('button[data-modal-btn-index]');
+      if (!btn) return;
+      var idx = parseInt(btn.dataset.modalBtnIndex, 10);
+      var cb = modalButtonCallbacks[idx];
+      hideModal();
+      if (cb) cb();
+    });
+    $('app-modal-overlay').addEventListener('click', function(e){
+      if (e.target === $('app-modal-overlay')) hideModal();
+    });
+  }
+
+  /* =========================================================
+     2b. 即時計時引擎（碼錶，三次靜態閉氣使用）
+     每個計時器綁定一個「填值函式」：計時中每 100ms 呼叫一次，
+     把經過秒數寫回對應輸入欄位並重新計算分數，達到「計時同時即時加減分」。
+     ========================================================= */
+  function formatElapsed(totalSeconds){
+    var s = Math.max(0, totalSeconds || 0);
+    var m = Math.floor(s / 60);
+    var rem = s - m * 60;
+    var remStr = rem.toFixed(1);
+    if (rem < 10) remStr = '0' + remStr;
+    return String(m).padStart(2, '0') + ':' + remStr;
+  }
+
+  function updateTimerDisplay(timerId, elapsed){
+    var el = document.querySelector('[data-timer-display="' + timerId + '"]');
+    if (el) el.textContent = formatElapsed(elapsed);
+  }
+
+  function updateTimerToggleButton(timerId, running){
+    var btn = document.querySelector('button[data-action="timer-toggle"][data-timer-id="' + timerId + '"]');
+    if (!btn) return;
+    btn.textContent = running ? '■ 停止計時' : '▶ 開始計時';
+    btn.classList.toggle('is-running', running);
+  }
+
+  function setTimerInputsDisabled(timerId, disabled){
+    var ids = TIMER_INPUT_IDS[timerId] || [];
+    ids.forEach(function(id){
+      var el = $(id);
+      if (el) el.disabled = disabled;
+    });
+  }
+
+  function timerStart(timerId, onTick){
+    var t = timers[timerId];
+    if (!t) t = timers[timerId] = { running:false, elapsed:0, handle:null, startedAt:0 };
+    if (t.running) return;
+    t.running = true;
+    t.startedAt = Date.now() - t.elapsed * 1000;
+    t.handle = setInterval(function(){
+      t.elapsed = (Date.now() - t.startedAt) / 1000;
+      updateTimerDisplay(timerId, t.elapsed);
+      if (onTick) onTick(t.elapsed);
+    }, 100);
+    updateTimerToggleButton(timerId, true);
+    setTimerInputsDisabled(timerId, true);
+  }
+
+  function timerStop(timerId, onTick){
+    var t = timers[timerId];
+    if (!t || !t.running) return;
+    t.running = false;
+    clearInterval(t.handle);
+    t.handle = null;
+    t.elapsed = (Date.now() - t.startedAt) / 1000;
+    updateTimerDisplay(timerId, t.elapsed);
+    if (onTick) onTick(t.elapsed);
+    updateTimerToggleButton(timerId, false);
+    setTimerInputsDisabled(timerId, false);
+  }
+
+  /* 切換賽制頁籤 / 儲存 / 載入 / 清空前，統一收拾該賽制底下的所有計時器 */
+  function resetAllTimersForDiscipline(discId){
+    var prefix = discId + '__timer__';
+    Object.keys(timers).forEach(function(timerId){
+      if (timerId.indexOf(prefix) !== 0) return;
+      var t = timers[timerId];
+      if (t && t.running) clearInterval(t.handle);
+      timers[timerId] = { running:false, elapsed:0, handle:null, startedAt:0 };
+      updateTimerDisplay(timerId, 0);
+      updateTimerToggleButton(timerId, false);
+      setTimerInputsDisabled(timerId, false);
+      if (TIMER_BINDINGS[timerId]) TIMER_BINDINGS[timerId](0);
+    });
+  }
+
+  function stopAllTimersForDiscipline(discId){
+    var prefix = discId + '__timer__';
+    Object.keys(timers).forEach(function(timerId){
+      if (timerId.indexOf(prefix) === 0 && timers[timerId] && timers[timerId].running){
+        timerStop(timerId, TIMER_BINDINGS[timerId]);
+      }
+    });
+  }
+
+  /* =========================================================
+     單鍵計時卡引擎（三次靜態閉氣使用）
+     timerCard.steps 描述一連串「按鈕文字／狀態說明／要停止的計時器／
+     要開始的計時器」。同一顆主按鈕每按一次就往下推進一步。
+     每個階段何時該結束一律由裁判人工判斷後按鍵決定。
+     ========================================================= */
+  function updateTimerCardUI(discId){
+    var steps = TIMER_CARD_STEPS[discId];
+    if (!steps) return;
+    var btn = $(discId + '__masterButton');
+    var status = $(discId + '__masterStatus');
+    if (!btn || !status) return;
+    var idx = timerCardStepIndex[discId] || 0;
+    if (idx < steps.length){
+      var step = steps[idx];
+      btn.textContent = step.buttonLabel;
+      btn.disabled = false;
+      btn.classList.toggle('is-running', !!step.stopTimer);
+      status.textContent = step.statusLabel;
+    } else {
+      btn.textContent = '已完成計時';
+      btn.disabled = true;
+      btn.classList.remove('is-running');
+      status.textContent = '已完成計時，如需重新計時請按「重設計時」';
+    }
+  }
+
+  function handleTimerCardToggle(discId){
+    var steps = TIMER_CARD_STEPS[discId];
+    if (!steps) return;
+    var idx = timerCardStepIndex[discId] || 0;
+    if (idx >= steps.length) return;
+    var step = steps[idx];
+    if (step.stopTimer) timerStop(step.stopTimer, TIMER_BINDINGS[step.stopTimer]);
+    if (step.startTimer){
+      var displayEl = $(discId + '__masterDisplay');
+      if (displayEl) displayEl.setAttribute('data-timer-display', step.startTimer);
+      timerStart(step.startTimer, TIMER_BINDINGS[step.startTimer]);
+    }
+    timerCardStepIndex[discId] = idx + 1;
+    updateTimerCardUI(discId);
+  }
+
+  function resetTimerCardState(discId){
+    timerCardStepIndex[discId] = 0;
+    var displayEl = $(discId + '__masterDisplay');
+    if (displayEl){
+      displayEl.setAttribute('data-timer-display', '');
+      displayEl.textContent = '00:00.0';
+    }
+    updateTimerCardUI(discId);
+  }
+
+  function handleTimerCardReset(discId){
+    resetAllTimersForDiscipline(discId);
+    resetTimerCardState(discId);
+  }
+
+  function initTimerCardsUI(){
+    Object.keys(TIMER_CARD_STEPS).forEach(function(discId){
+      timerCardStepIndex[discId] = 0;
+      updateTimerCardUI(discId);
+    });
+  }
+
+  function buildTimerCardHTML(discId, timerCard){
+    var firstLabel = timerCard.steps[0].buttonLabel;
+    return '' +
+      '<div class="card timer-card">' +
+        '<div class="card-header"><h3>' + escapeHtml(timerCard.title) + '</h3></div>' +
+        '<div class="master-timer">' +
+          '<div class="master-timer-readout">' +
+            '<div class="master-timer-status" id="' + discId + '__masterStatus">尚未開始</div>' +
+            '<div class="master-timer-display" id="' + discId + '__masterDisplay" data-timer-display="">00:00.0</div>' +
+          '</div>' +
+          '<div class="master-timer-actions">' +
+            '<button type="button" class="btn btn-primary btn-lg" id="' + discId + '__masterButton" data-action="timer-card-toggle" data-discipline="' + discId + '">' + escapeHtml(firstLabel) + '</button>' +
+            '<button type="button" class="btn btn-secondary" data-action="timer-card-reset" data-discipline="' + discId + '">重設計時</button>' +
+          '</div>' +
+        '</div>' +
+        (timerCard.hint ? '<p class="timer-hint">' + escapeHtml(timerCard.hint) + '</p>' : '') +
+      '</div>';
+  }
+
+  /* 註冊三次靜態閉氣的計時器完成後要做的事：寫回對應輸入欄位、觸發重新計算。 */
+  function registerTimerBindings(){
+    CONFIG.forEach(function(disc){
+      var discId = disc.id;
+      if (disc.type === 'triple-static'){
+        [1, 2, 3].forEach(function(n){
+          var timerId = discId + '__timer__attempt' + n;
+          TIMER_INPUT_IDS[timerId] = [discId + '__attempt__' + n + '__actual'];
+          TIMER_BINDINGS[timerId] = function(elapsed){
+            var el = $(discId + '__attempt__' + n + '__actual');
+            if (el) el.value = elapsed.toFixed(1);
+            recalc(discId);
+          };
+        });
+        [[2, 'rest12'], [3, 'rest23']].forEach(function(pair){
+          var n = pair[0], key = pair[1];
+          var timerId = discId + '__timer__' + key;
+          TIMER_INPUT_IDS[timerId] = [discId + '__attempt__' + n + '__restover'];
+          TIMER_BINDINGS[timerId] = function(elapsed){
+            var el = $(discId + '__attempt__' + n + '__restover');
+            if (el) el.value = Math.max(0, elapsed - 30).toFixed(1);
+            recalc(discId);
+          };
+        });
+      }
+      if (disc.timerCard){
+        TIMER_CARD_STEPS[discId] = disc.timerCard.steps;
+      }
+    });
+  }
+
+  /* =========================================================
+     3. 畫面渲染（資料驅動，禁止手刻 9 份 HTML）
+     ========================================================= */
+  function buildEventInfoHTML(){
+    var fields = INFO_FIELDS.map(function(f){
+      var typeAttr = f.type === 'time' ? 'type="time" step="1"' :
+                     f.type === 'date' ? 'type="date"' : 'type="text"';
+      return '' +
+        '<div class="info-field">' +
+          '<label for="info__' + f.key + '">' + escapeHtml(f.label) + '</label>' +
+          '<input ' + typeAttr + ' id="info__' + f.key + '" class="info-input" autocomplete="off">' +
+        '</div>';
+    }).join('');
+    return '' +
+      '<div class="card">' +
+        '<div class="card-header"><h3>賽事資訊</h3></div>' +
+        '<div class="info-grid">' + fields + '</div>' +
+      '</div>';
+  }
+
+  function buildEventInfoPanelHTML(){
+    return '' +
+      buildEventInfoHTML() +
+      '<div class="action-bar">' +
+        '<button type="button" class="btn btn-secondary" data-action="reset-info">清空賽事資訊</button>' +
+      '</div>';
+  }
+
+  function buildRowHTML(discId, row){
+    var badgeClass = row.value >= 0 ? 'badge-gain' : 'badge-loss';
+    var inputCell;
+    if (row.type === 'checkbox'){
+      inputCell = '' +
+        '<label class="switch-label">' +
+          '<input type="checkbox" id="' + discId + '__row__' + row.id + '" data-discipline="' + discId + '" class="chk-input">' +
+          '<span class="switch-text">是</span>' +
+        '</label>';
+    } else {
+      var maxAttr = row.max ? ' max="' + row.max + '"' : '';
+      inputCell = '' +
+        '<div class="input-with-unit">' +
+          '<input type="number" inputmode="decimal" min="0" step="any" value="0"' + maxAttr +
+            ' id="' + discId + '__row__' + row.id + '" data-discipline="' + discId + '" class="qty-input">' +
+          '<span class="unit-label">' + escapeHtml(row.unit || '') + '</span>' +
+        '</div>';
+    }
+    return '' +
+      '<tr class="score-row">' +
+        '<td class="desc-cell">' + escapeHtml(row.desc) + '</td>' +
+        '<td class="badge-cell" data-label="得/失分"><span class="badge ' + badgeClass + '">' + formatSigned(row.value) + '</span></td>' +
+        '<td data-label="挑戰賽記錄">' + inputCell + '</td>' +
+        '<td class="subtotal-cell" data-label="小記"><span id="' + discId + '__row__' + row.id + '__subtotal" class="subtotal-value">0.00</span></td>' +
+      '</tr>';
+  }
+
+  function buildViolationHTML(discId){
+    return '' +
+      '<div class="card">' +
+        '<div class="violation-title">入水違規（每勾選一項，扣得分小記 5%）</div>' +
+        '<div class="violation-options">' +
+          '<label class="chip-toggle">' +
+            '<input type="checkbox" id="' + discId + '__violation__early" data-discipline="' + discId + '" class="violation-input">' +
+            '<span>提早入水</span>' +
+          '</label>' +
+          '<label class="chip-toggle">' +
+            '<input type="checkbox" id="' + discId + '__violation__late" data-discipline="' + discId + '" class="violation-input">' +
+            '<span>延遲入水</span>' +
+          '</label>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function buildSummaryHTML(discId, disc){
+    var deductionLine = disc.hasViolations ? '' +
+      '<div class="summary-line">' +
+        '<span class="summary-label">違規扣分</span>' +
+        '<span class="summary-value" id="' + discId + '__summary__deduction">-0.00 (0%)</span>' +
+      '</div>' : '';
+    return '' +
+      '<div class="summary-panel">' +
+        '<div class="summary-lines">' +
+          '<div class="summary-line">' +
+            '<span class="summary-label">得分小記</span>' +
+            '<span class="summary-value" id="' + discId + '__summary__subtotal">0.00</span>' +
+          '</div>' +
+          deductionLine +
+        '</div>' +
+        '<div class="final-score-board">' +
+          '<div class="final-score-label">最終分數</div>' +
+          '<div class="final-score-value" id="' + discId + '__summary__final">0.00</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function buildActionBarHTML(discId){
+    return '' +
+      '<div class="action-bar">' +
+        '<button type="button" class="btn btn-secondary" data-action="reset" data-discipline="' + discId + '">清空本頁輸入</button>' +
+        '<button type="button" class="btn btn-primary" data-action="save" data-discipline="' + discId + '">儲存本次成績</button>' +
+      '</div>';
+  }
+
+  function buildLiveCardHTML(disc){
+    var spec = LIVE_SPECS[disc.id];
+    if (!spec) return '';
+    var steps = spec.steps.map(function(s){ return '<li>' + escapeHtml(s) + '</li>'; }).join('');
+    return '' +
+      '<div class="card live-card">' +
+        '<div class="card-header"><h3>📣 現場計時</h3><span class="live-card-state" id="' + disc.id + '__liveState">尚未開始</span></div>' +
+        '<div class="live-card-desc">裁判邊走邊看選手時用：全螢幕大按鈕、單手操作，每按一下都有震動／閃光（可開聲音），按錯可以復原，數值會自動帶入下方計分表。錄影開著時，按開始就同時錄影，表現結束就停止。' +
+          '<ol>' + steps + '</ol>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-lg live-open-btn" id="' + disc.id + '__liveOpen" data-action="live-open" data-discipline="' + disc.id + '">進入現場計時</button>' +
+      '</div>';
+  }
+
+  function buildStandardPanelHTML(disc){
+    var discId = disc.id;
+    var rowsHTML = disc.rows.map(function(row){ return buildRowHTML(discId, row); }).join('');
+    return '' +
+      buildLiveCardHTML(disc) +
+      '<div class="card score-card" id="' + discId + '__scoreCard">' +
+        '<div class="card-header"><h3>計分表</h3></div>' +
+        '<p class="live-sync-note">現場計時進行中：這張表由現場紀錄自動帶入。按現場畫面的「回到計分表確認」後，就能在這裡逐項修正。</p>' +
+        '<div class="table-scroll">' +
+          '<table class="score-table">' +
+            '<thead><tr><th>描述</th><th>得/失分</th><th>挑戰賽記錄</th><th>小記</th></tr></thead>' +
+            '<tbody>' + rowsHTML + '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>' +
+      (disc.hasViolations ? buildViolationHTML(discId) : '') +
+      buildSummaryHTML(discId, disc) +
+      buildActionBarHTML(discId);
+  }
+
+  function buildTripleStaticDeclaredFieldHTML(discId, n){
+    return '' +
+      '<div class="declared-time-field">' +
+        '<label>#' + n + ' 宣告時間</label>' +
+        '<div class="time-pair">' +
+          '<input type="number" inputmode="numeric" min="0" step="1" value="0" id="' + discId + '__declaredMin__' + n + '" data-discipline="' + discId + '" class="qty-input time-min-input">' +
+          '<span class="unit-label">分</span>' +
+          '<input type="number" inputmode="numeric" min="0" max="59" step="1" value="0" id="' + discId + '__declaredSec__' + n + '" data-discipline="' + discId + '" class="qty-input time-sec-input">' +
+          '<span class="unit-label">秒</span>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function buildTripleStaticPanelHTML(disc){
+    var discId = disc.id;
+    return '' +
+      buildTimerCardHTML(discId, disc.timerCard) +
+      '<div class="card">' +
+        '<div class="card-header"><h3>計分表</h3></div>' +
+        '<div class="declared-time-group">' +
+          buildTripleStaticDeclaredFieldHTML(discId, 1) +
+          buildTripleStaticDeclaredFieldHTML(discId, 2) +
+          buildTripleStaticDeclaredFieldHTML(discId, 3) +
+        '</div>' +
+        '<div class="table-scroll">' +
+          '<table class="score-table triple-table">' +
+            '<thead><tr><th>描述</th><th>得/失分</th><th>#1</th><th>#2</th><th>#3</th><th>小記</th></tr></thead>' +
+            '<tbody>' +
+              '<tr class="score-row">' +
+                '<td class="desc-cell">每秒閉氣時間得分</td>' +
+                '<td class="badge-cell" data-label="得/失分"><span class="badge badge-gain">+0.5</span></td>' +
+                '<td data-label="#1"><input type="number" inputmode="decimal" min="0" step="any" value="0" id="' + discId + '__attempt__1__actual" data-discipline="' + discId + '" class="qty-input"></td>' +
+                '<td data-label="#2"><input type="number" inputmode="decimal" min="0" step="any" value="0" id="' + discId + '__attempt__2__actual" data-discipline="' + discId + '" class="qty-input"></td>' +
+                '<td data-label="#3"><input type="number" inputmode="decimal" min="0" step="any" value="0" id="' + discId + '__attempt__3__actual" data-discipline="' + discId + '" class="qty-input"></td>' +
+                '<td class="subtotal-cell" data-label="小記"><span id="' + discId + '__row__apnea__subtotal" class="subtotal-value">0.00</span></td>' +
+              '</tr>' +
+              '<tr class="score-row">' +
+                '<td class="desc-cell">短於目標時間每秒</td>' +
+                '<td class="badge-cell" data-label="得/失分"><span class="badge badge-loss">-1</span></td>' +
+                '<td data-label="#1"><span class="computed-value" id="' + discId + '__attempt__1__shortfall">0.00</span></td>' +
+                '<td data-label="#2"><span class="computed-value" id="' + discId + '__attempt__2__shortfall">0.00</span></td>' +
+                '<td data-label="#3"><span class="computed-value" id="' + discId + '__attempt__3__shortfall">0.00</span></td>' +
+                '<td class="subtotal-cell" data-label="小記"><span id="' + discId + '__row__shortfall__subtotal" class="subtotal-value">0.00</span></td>' +
+              '</tr>' +
+              '<tr class="score-row">' +
+                '<td class="desc-cell">超過目標時間每秒</td>' +
+                '<td class="badge-cell" data-label="得/失分"><span class="badge badge-loss">-1</span></td>' +
+                '<td data-label="#1"><span class="computed-value" id="' + discId + '__attempt__1__overage">0.00</span></td>' +
+                '<td data-label="#2"><span class="computed-value" id="' + discId + '__attempt__2__overage">0.00</span></td>' +
+                '<td data-label="#3"><span class="computed-value" id="' + discId + '__attempt__3__overage">0.00</span></td>' +
+                '<td class="subtotal-cell" data-label="小記"><span id="' + discId + '__row__overage__subtotal" class="subtotal-value">0.00</span></td>' +
+              '</tr>' +
+              '<tr class="score-row">' +
+                '<td class="desc-cell">超過三十秒休息間隔的每秒</td>' +
+                '<td class="badge-cell" data-label="得/失分"><span class="badge badge-loss">-5</span></td>' +
+                '<td data-label="#1"><span class="na-value">N/A</span></td>' +
+                '<td data-label="#2"><input type="number" inputmode="decimal" min="0" step="any" value="0" id="' + discId + '__attempt__2__restover" data-discipline="' + discId + '" class="qty-input"></td>' +
+                '<td data-label="#3"><input type="number" inputmode="decimal" min="0" step="any" value="0" id="' + discId + '__attempt__3__restover" data-discipline="' + discId + '" class="qty-input"></td>' +
+                '<td class="subtotal-cell" data-label="小記"><span id="' + discId + '__row__restover__subtotal" class="subtotal-value">0.00</span></td>' +
+              '</tr>' +
+            '</tbody>' +
+          '</table>' +
+        '</div>' +
+      '</div>' +
+      buildViolationHTML(discId) +
+      buildSummaryHTML(discId, disc) +
+      buildActionBarHTML(discId);
+  }
+
+  function renderApp(){
+    var tabBar = $('tab-bar');
+    var panelsContainer = $('panels');
+    var tabHTML = '<button type="button" class="tab-btn active" data-discipline="' + EVENT_INFO_ID + '">賽事資訊</button>';
+    var panelHTML = '<section class="panel active" id="panel__' + EVENT_INFO_ID + '" data-discipline="' + EVENT_INFO_ID + '">' + buildEventInfoPanelHTML() + '</section>';
+    CONFIG.forEach(function(disc){
+      tabHTML += '<button type="button" class="tab-btn" data-discipline="' + disc.id + '">' + escapeHtml(disc.name) + '</button>';
+      var body = disc.type === 'triple-static' ? buildTripleStaticPanelHTML(disc) : buildStandardPanelHTML(disc);
+      panelHTML += '<section class="panel" id="panel__' + disc.id + '" data-discipline="' + disc.id + '">' + body + '</section>';
+    });
+    tabBar.innerHTML = tabHTML;
+    panelsContainer.innerHTML = panelHTML;
+  }
+
+  function initDefaultDates(){
+    var dateEl = $('info__date');
+    if (dateEl) dateEl.value = formatDateLocal(new Date());
+  }
+
+  /* =========================================================
+     4. 即時計算邏輯
+     ========================================================= */
+  function updateSummary(discId, disc, subtotal){
+    var subtotalEl = $(discId + '__summary__subtotal');
+    if (subtotalEl) subtotalEl.textContent = formatNumber(subtotal);
+
+    var finalScore = subtotal;
+    if (disc.hasViolations){
+      var earlyEl = $(discId + '__violation__early');
+      var lateEl = $(discId + '__violation__late');
+      var count = 0;
+      if (earlyEl && earlyEl.checked) count++;
+      if (lateEl && lateEl.checked) count++;
+      var pct = count * 0.05;
+      var deduction = subtotal * pct;
+      finalScore = subtotal * (1 - pct);
+      var deductionEl = $(discId + '__summary__deduction');
+      if (deductionEl) deductionEl.textContent = '-' + formatNumber(deduction) + ' (' + Math.round(pct * 100) + '%)';
+    }
+    var finalEl = $(discId + '__summary__final');
+    if (finalEl) finalEl.textContent = formatNumber(finalScore);
+  }
+
+  function recalcStandard(discId){
+    var disc = findDiscipline(discId);
+    if (!disc || disc.type !== 'standard') return;
+    var subtotal = 0;
+    disc.rows.forEach(function(row){
+      var el = $(discId + '__row__' + row.id);
+      var rowSubtotal;
+      if (row.type === 'checkbox'){
+        rowSubtotal = (el && el.checked) ? row.value : 0;
+      } else {
+        rowSubtotal = row.value * getNumberValue(el);
+      }
+      subtotal += rowSubtotal;
+      var subtotalEl = $(discId + '__row__' + row.id + '__subtotal');
+      if (subtotalEl) subtotalEl.textContent = formatNumber(rowSubtotal);
+    });
+    updateSummary(discId, disc, subtotal);
+  }
+
+  function getTripleStaticDeclaredSeconds(discId, n){
+    var min = getNumberValue($(discId + '__declaredMin__' + n));
+    var sec = getNumberValue($(discId + '__declaredSec__' + n));
+    return min * 60 + sec;
+  }
+
+  function recalcTripleStatic(discId){
+    var disc = findDiscipline(discId);
+    if (!disc || disc.type !== 'triple-static') return;
+
+    var declaredList = [1, 2, 3].map(function(n){ return getTripleStaticDeclaredSeconds(discId, n); });
+    var actuals = [1, 2, 3].map(function(n){ return getNumberValue($(discId + '__attempt__' + n + '__actual')); });
+    var shortfalls = actuals.map(function(a, idx){ return Math.max(0, declaredList[idx] - a); });
+    var overages = actuals.map(function(a, idx){ return Math.max(0, a - declaredList[idx]); });
+    var rest2 = getNumberValue($(discId + '__attempt__2__restover'));
+    var rest3 = getNumberValue($(discId + '__attempt__3__restover'));
+
+    [1, 2, 3].forEach(function(n, idx){
+      var shortfallEl = $(discId + '__attempt__' + n + '__shortfall');
+      if (shortfallEl) shortfallEl.textContent = formatNumber(shortfalls[idx]);
+      var overageEl = $(discId + '__attempt__' + n + '__overage');
+      if (overageEl) overageEl.textContent = formatNumber(overages[idx]);
+    });
+
+    var row1 = 0.5 * (actuals[0] + actuals[1] + actuals[2]);
+    var row2 = -1 * (shortfalls[0] + shortfalls[1] + shortfalls[2]);
+    var row3 = -1 * (overages[0] + overages[1] + overages[2]);
+    var row4 = -5 * (rest2 + rest3);
+
+    var r1El = $(discId + '__row__apnea__subtotal');       if (r1El) r1El.textContent = formatNumber(row1);
+    var r2El = $(discId + '__row__shortfall__subtotal');   if (r2El) r2El.textContent = formatNumber(row2);
+    var r3El = $(discId + '__row__overage__subtotal');     if (r3El) r3El.textContent = formatNumber(row3);
+    var r4El = $(discId + '__row__restover__subtotal');    if (r4El) r4El.textContent = formatNumber(row4);
+
+    var subtotal = row1 + row2 + row3 + row4;
+    updateSummary(discId, disc, subtotal);
+  }
+
+  function recalc(discId){
+    var disc = findDiscipline(discId);
+    if (!disc) return;
+    if (disc.type === 'triple-static') recalcTripleStatic(discId);
+    else recalcStandard(discId);
+  }
+
+  function recalcAllPanels(){
+    CONFIG.forEach(function(disc){ recalc(disc.id); });
+  }
+
+  /* =========================================================
+     5. 分頁切換 / 重置
+     ========================================================= */
+  function switchTab(discId){
+    document.querySelectorAll('.tab-btn').forEach(function(btn){
+      btn.classList.toggle('active', btn.dataset.discipline === discId);
+    });
+    document.querySelectorAll('.panel').forEach(function(panel){
+      panel.classList.toggle('active', panel.dataset.discipline === discId);
+    });
+  }
+
+  function clearPanelInputs(discId){
+    var panel = $('panel__' + discId);
+    if (!panel) return;
+    panel.querySelectorAll('input[type=number]').forEach(function(el){ el.value = '0'; });
+    panel.querySelectorAll('input[type=checkbox]').forEach(function(el){ el.checked = false; });
+    recalc(discId);
+  }
+
+  function resetPanel(discId){
+    var disc = findDiscipline(discId);
+    var panel = $('panel__' + discId);
+    if (!disc || !panel) return;
+    resetAllTimersForDiscipline(discId);
+    if (TIMER_CARD_STEPS[discId]) resetTimerCardState(discId);
+    dropLiveSession(discId);
+    clearPanelInputs(discId);
+  }
+
+  function resetEventInfo(){
+    INFO_FIELDS.forEach(function(f){
+      var el = $('info__' + f.key);
+      if (el) el.value = '';
+    });
+    var dateEl = $('info__date');
+    if (dateEl) dateEl.value = formatDateLocal(new Date());
+  }
+
+  /* =========================================================
+     6. 歷史紀錄：儲存 / 載入 / 刪除 / 匯出
+     ========================================================= */
+  function loadHistory(){
+    try {
+      var raw = localStorage.getItem(HISTORY_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e){
+      return [];
+    }
+  }
+
+  function saveHistory(data){
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(data));
+    } catch (e){
+      showAlertDialog('無法儲存歷史紀錄：瀏覽器本機儲存空間可能已滿或被封鎖。');
+    }
+  }
+
+  function collectEventInfo(){
+    var info = {};
+    INFO_FIELDS.forEach(function(f){
+      var el = $('info__' + f.key);
+      info[f.key] = el ? el.value : '';
+    });
+    return info;
+  }
+
+  function saveCurrentScore(discId){
+    var s = liveSessions[discId];
+    if (s && s.state === 'running'){
+      showConfirmDialog('現場計時還在進行中。\n要現在結束計時，並用目前的數值儲存嗎？', function(){
+        if (s.state !== 'running') return;
+        pushLiveUndo(s, '提前結束');
+        liveEnd(s, nowMs(), 'early');
+        syncLive(discId);
+        doSaveCurrentScore(discId);
+      });
+      return;
+    }
+    doSaveCurrentScore(discId);
+  }
+
+  function doSaveCurrentScore(discId){
+    var disc = findDiscipline(discId);
+    if (!disc) return;
+
+    stopAllTimersForDiscipline(discId);
+
+    var eventInfo = collectEventInfo();
+    var inputs, violations = null;
+
+    if (disc.type === 'triple-static'){
+      inputs = {
+        declaredTimes: [1, 2, 3].map(function(n){
+          return {
+            min: getNumberValue($(discId + '__declaredMin__' + n)),
+            sec: getNumberValue($(discId + '__declaredSec__' + n))
+          };
+        }),
+        attempts: [1, 2, 3].map(function(n){
+          return {
+            actual: getNumberValue($(discId + '__attempt__' + n + '__actual')),
+            restover: n === 1 ? null : getNumberValue($(discId + '__attempt__' + n + '__restover'))
+          };
+        })
+      };
+    } else {
+      inputs = {};
+      disc.rows.forEach(function(row){
+        var el = $(discId + '__row__' + row.id);
+        inputs[row.id] = row.type === 'checkbox' ? !!(el && el.checked) : getNumberValue(el);
+      });
+    }
+
+    if (disc.hasViolations){
+      var earlyEl = $(discId + '__violation__early');
+      var lateEl = $(discId + '__violation__late');
+      violations = { early: !!(earlyEl && earlyEl.checked), late: !!(lateEl && lateEl.checked) };
+    }
+
+    var subtotalEl = $(discId + '__summary__subtotal');
+    var finalEl = $(discId + '__summary__final');
+    var subtotal = subtotalEl ? parseFloat(subtotalEl.textContent) : 0;
+    var finalScore = finalEl ? parseFloat(finalEl.textContent) : 0;
+
+    var record = {
+      id: genId(),
+      timestamp: formatTimestamp(new Date()),
+      disciplineId: discId,
+      disciplineName: disc.name,
+      eventInfo: eventInfo,
+      inputs: inputs,
+      violations: violations,
+      subtotal: subtotal,
+      finalScore: finalScore
+    };
+    var liveLog = buildLiveLog(liveSessions[discId]);
+    if (liveLog) record.liveLog = liveLog;
+
+    historyData.push(record);
+    saveHistory(historyData);
+    refreshHistoryTable();
+    flashSaveButton(discId);
+
+    /* 現場紀錄已存進歷史：結束現場模式，表格恢復可修改 */
+    var s = liveSessions[discId];
+    if (s && s.state !== 'closed'){
+      s.state = 'closed';
+      setPanelLiveLock(discId, false);
+      saveLive();
+      updateLiveCard(discId);
+      if (liveOpenId === discId) closeLive();
+      camSync();
+    }
+  }
+
+  function flashSaveButton(discId){
+    var btn = document.querySelector('button[data-action="save"][data-discipline="' + discId + '"]');
+    if (!btn) return;
+    var original = btn.textContent;
+    btn.textContent = '已儲存 ✓';
+    btn.disabled = true;
+    setTimeout(function(){
+      btn.textContent = original;
+      btn.disabled = false;
+    }, 1200);
+  }
+
+  function loadRecordById(recordId){
+    var record = null;
+    for (var i = 0; i < historyData.length; i++){
+      if (historyData[i].id === recordId){ record = historyData[i]; break; }
+    }
+    if (!record) return;
+    var s = liveSessions[record.disciplineId];
+    if (s && (s.state === 'running' || s.state === 'review')){
+      showConfirmDialog('這個項目還有進行中的現場計時，載入紀錄會把它清掉。確定要載入嗎？', function(){ applyRecord(record); });
+      return;
+    }
+    applyRecord(record);
+  }
+
+  function applyRecord(record){
+    var disc = findDiscipline(record.disciplineId);
+    if (!disc) return;
+
+    resetAllTimersForDiscipline(record.disciplineId);
+    if (TIMER_CARD_STEPS[record.disciplineId]) resetTimerCardState(record.disciplineId);
+    dropLiveSession(record.disciplineId);
+    switchTab(record.disciplineId);
+
+    INFO_FIELDS.forEach(function(f){
+      var el = $('info__' + f.key);
+      if (el) el.value = (record.eventInfo && record.eventInfo[f.key]) || '';
+    });
+
+    if (disc.type === 'triple-static'){
+      if (record.inputs && record.inputs.declaredTimes){
+        record.inputs.declaredTimes.forEach(function(dt, idx){
+          var n = idx + 1;
+          var minEl = $(record.disciplineId + '__declaredMin__' + n);
+          var secEl = $(record.disciplineId + '__declaredSec__' + n);
+          if (minEl) minEl.value = dt.min || 0;
+          if (secEl) secEl.value = dt.sec || 0;
+        });
+      } else if (record.inputs && typeof record.inputs.declaredTime === 'number'){
+        /* 舊格式相容：先前版本只有單一宣告時間（秒），換算後套用到三次嘗試 */
+        var totalSec = record.inputs.declaredTime;
+        var fallbackMin = Math.floor(totalSec / 60);
+        var fallbackSec = Math.round(totalSec - fallbackMin * 60);
+        [1, 2, 3].forEach(function(n){
+          var minEl = $(record.disciplineId + '__declaredMin__' + n);
+          var secEl = $(record.disciplineId + '__declaredSec__' + n);
+          if (minEl) minEl.value = fallbackMin;
+          if (secEl) secEl.value = fallbackSec;
+        });
+      }
+      if (record.inputs && record.inputs.attempts){
+        record.inputs.attempts.forEach(function(att, idx){
+          var n = idx + 1;
+          var actualEl = $(record.disciplineId + '__attempt__' + n + '__actual');
+          if (actualEl) actualEl.value = att.actual || 0;
+          if (n !== 1){
+            var restEl = $(record.disciplineId + '__attempt__' + n + '__restover');
+            if (restEl) restEl.value = att.restover || 0;
+          }
+        });
+      }
+    } else {
+      disc.rows.forEach(function(row){
+        var el = $(record.disciplineId + '__row__' + row.id);
+        if (!el) return;
+        var val = record.inputs ? record.inputs[row.id] : undefined;
+        if (row.type === 'checkbox') el.checked = !!val;
+        else el.value = (val === undefined || val === null) ? 0 : val;
+      });
+    }
+
+    if (disc.hasViolations){
+      var earlyEl = $(record.disciplineId + '__violation__early');
+      var lateEl = $(record.disciplineId + '__violation__late');
+      if (earlyEl) earlyEl.checked = !!(record.violations && record.violations.early);
+      if (lateEl) lateEl.checked = !!(record.violations && record.violations.late);
+    }
+
+    recalc(record.disciplineId);
+
+    var panel = $('panel__' + record.disciplineId);
+    if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function deleteRecordById(recordId){
+    showConfirmDialog('確定要刪除這筆紀錄嗎？此操作無法復原。', function(){
+      historyData = historyData.filter(function(r){ return r.id !== recordId; });
+      saveHistory(historyData);
+      refreshHistoryTable();
+    });
+  }
+
+  function clearAllHistory(){
+    showConfirmDialog('確定要清除所有歷史紀錄嗎？此動作無法復原。', function(){
+      showConfirmDialog('請再次確認：這將永久刪除本機保存的所有計分歷史紀錄。', function(){
+        historyData = [];
+        saveHistory(historyData);
+        refreshHistoryTable();
+      });
+    });
+  }
+
+  function formatViolationText(violations){
+    if (!violations) return '—';
+    var list = [];
+    if (violations.early) list.push('提早入水');
+    if (violations.late) list.push('延遲入水');
+    return list.length ? list.join('、') : '無';
+  }
+
+  function refreshHistoryTable(){
+    var todayStr = formatDateLocal(new Date());
+    var todays = historyData.filter(function(r){ return r.timestamp.slice(0, 10) === todayStr; })
+      .sort(function(a, b){ return b.timestamp.localeCompare(a.timestamp); });
+    var tbody = $('history-tbody');
+    if (todays.length === 0){
+      tbody.innerHTML = '<tr class="empty-row"><td colspan="7">今日尚無紀錄</td></tr>';
+      return;
+    }
+    tbody.innerHTML = todays.map(function(record){
+      var name = (record.eventInfo && record.eventInfo.name) || '';
+      return '' +
+        '<tr>' +
+          '<td class="mono" data-label="時間">' + escapeHtml(record.timestamp) + '</td>' +
+          '<td data-label="賽制">' + escapeHtml(record.disciplineName) + '</td>' +
+          '<td data-label="參賽者姓名">' + escapeHtml(name) + '</td>' +
+          '<td class="mono" data-label="得分小記">' + formatNumber(record.subtotal) + '</td>' +
+          '<td data-label="違規">' + escapeHtml(formatViolationText(record.violations)) + '</td>' +
+          '<td class="mono strong" data-label="最終分數">' + formatNumber(record.finalScore) + '</td>' +
+          '<td class="history-actions">' +
+            '<button type="button" class="btn btn-small btn-secondary btn-load" data-record-id="' + record.id + '">載入</button>' +
+            '<button type="button" class="btn btn-small btn-danger btn-delete" data-record-id="' + record.id + '">刪除</button>' +
+          '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  /* =========================================================
+     7. CSV / JSON 匯出
+     ========================================================= */
+  function csvEscape(value){
+    var str = String(value === undefined || value === null ? '' : value);
+    if (/[",\n\r]/.test(str)){
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    return str;
+  }
+
+  /* 下載檔案：在 Claude Artifact 環境中使用 downloads 能力（跳出儲存確認），
+     若不可用（例如以獨立 HTML 檔案於一般瀏覽器開啟）則退回傳統瀏覽器下載。 */
+  function downloadFile(content, filename, mime){
+    var hasClaudeRuntime = (typeof window.claude !== 'undefined' && typeof window.claude.use === 'function');
+    if (hasClaudeRuntime){
+      window.claude.use('downloads').then(function(downloads){
+        if (!downloads){
+          legacyDownload(content, filename, mime);
+          return;
+        }
+        downloads.save({ filename: filename, data: content }).catch(function(err){
+          if (err && err.code === 'declined') return; // 使用者取消，不另外提示
+          showAlertDialog('下載失敗：' + (err && err.message ? err.message : '未知錯誤'));
+        });
+      }).catch(function(){
+        legacyDownload(content, filename, mime);
+      });
+    } else {
+      legacyDownload(content, filename, mime);
+    }
+  }
+
+  function legacyDownload(content, filename, mime){
+    try {
+      var blob = new Blob([content], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    } catch (e){
+      showAlertDialog('目前環境不支援檔案下載。');
+    }
+  }
+
+  function getTodayRecords(){
+    var todayStr = formatDateLocal(new Date());
+    return historyData.filter(function(r){ return r.timestamp.slice(0, 10) === todayStr; })
+      .sort(function(a, b){ return a.timestamp.localeCompare(b.timestamp); });
+  }
+
+  function exportTodayCSV(){
+    var todays = getTodayRecords();
+    if (todays.length === 0){ showAlertDialog('今日尚無紀錄可匯出。'); return; }
+    var headers = ['時間', '賽制', '參賽者姓名', '活動名稱及地點', '參賽者認證等級', '參賽者認證機構及認證編號', '開始時間', '裁判姓名', '日期', '得分小記', '提早入水', '延遲入水', '最終分數'];
+    var lines = [headers.map(csvEscape).join(',')];
+    todays.forEach(function(r){
+      var info = r.eventInfo || {};
+      var v = r.violations;
+      var row = [
+        r.timestamp, r.disciplineName, info.name || '', info.eventLocation || '',
+        info.certLevel || '', info.certOrgNumber || '', info.startTime || '',
+        info.judgeName || '', info.date || '', formatNumber(r.subtotal),
+        v ? (v.early ? '是' : '否') : '—', v ? (v.late ? '是' : '否') : '—',
+        formatNumber(r.finalScore)
+      ];
+      lines.push(row.map(csvEscape).join(','));
+    });
+    var csvContent = '﻿' + lines.join('\r\n');
+    var todayStr = formatDateLocal(new Date()).replace(/-/g, '');
+    downloadFile(csvContent, 'SSI計分紀錄_' + todayStr + '.csv', 'text/csv;charset=utf-8;');
+  }
+
+  function exportTodayJSON(){
+    var todays = getTodayRecords();
+    if (todays.length === 0){ showAlertDialog('今日尚無紀錄可匯出。'); return; }
+    var todayStr = formatDateLocal(new Date()).replace(/-/g, '');
+    downloadFile(JSON.stringify(todays, null, 2), 'SSI計分紀錄_' + todayStr + '.json', 'application/json;charset=utf-8;');
+  }
+
+  /* =========================================================
+     10. 現場計時（裁判移動中、眼睛看選手時使用）
+     設計重點：
+     - 全螢幕、大按鈕；主按鈕固定在最下方（拇指區），橫向時在右側。
+     - 每一個動作都記下「手指按下的那一刻」的時間，不是放開的時間。
+     - 主按鈕按一下就往下一個計時點走；0.8 秒內重複按會被擋掉。
+     - 每一步都可以「復原」，連「結束」也可以復原。
+     - 震動（Android）、閃光、可選的聲音提示；狀態區顏色代表目前階段：
+       藍＝水下／閉氣、黃＝水面、紫＝水面救援程序、紅閃＝超時。
+     - 所有時間都用時間戳記算，鎖螢幕或重新整理頁面都不會停表。
+     - 計分規則全部依官方成績單；數值即時寫入計分表，結束後在表格集中修正。
+     ========================================================= */
+  var LIVE_KEY = 'ssi_live_sessions';
+  var LIVE_PREF_KEY = 'ssi_live_prefs';
+  var liveSessions = {};
+  var livePrefs = { sound:false, poolLen:25, video:true };
+  var liveOpenId = null;
+  var liveTickHandle = null;
+  var livePress = { el:null, t:0 };
+  var liveCooldown = {};
+  var liveWakeLock = null;
+  var liveAudio = null;
+  var liveCueMsg = { text:'', until:0 };
+  var liveActionsSig = '';
+  var liveToastTimer = null;
+
+  function nowMs(){ return Date.now(); }
+  function secBetween(a, b){ return Math.max(0, (b - a) / 1000); }
+  function round1(n){ return Math.round((Number(n) || 0) * 10) / 10; }
+  function countMarks(s, k){ var n = 0; s.marks.forEach(function(m){ if (m.k === k) n++; }); return n; }
+  function findMark(s, k){ for (var i = 0; i < s.marks.length; i++){ if (s.marks[i].k === k) return s.marks[i]; } return null; }
+  function lastMark(s){ return s.marks.length ? s.marks[s.marks.length - 1] : null; }
+  function isEnded(s){ return s.endAt !== null && s.endAt !== undefined; }
+  function endT(s, t){ return isEnded(s) ? s.endAt : t; }
+  function elapsedS(s, t){ return (s.startAt === null || s.startAt === undefined) ? 0 : secBetween(s.startAt, endT(s, t)); }
+  function poolLen(s){ var v = parseFloat(s.setup.poolLen); return v > 0 ? v : 25; }
+  function setupLimit(s, def){ var v = parseFloat(s.setup.limit); return v > 0 ? v : def; }
+  function cnt(s, id){ return s.counts[id] || 0; }
+  function partialVal(s){ var v = parseFloat(s.partial); return v > 0 ? v : 0; }
+  function lensDone(s, base){ return (s.lensOverride !== null && s.lensOverride !== undefined) ? s.lensOverride : base; }
+
+  /* 碼錶顯示 mm:ss.d；倒數時無條件進位，讓「00:00.0」剛好是時間到 */
+  function fmtClock(sec, ceil){
+    var x = Math.max(0, sec || 0);
+    var tenths = ceil ? Math.ceil(x * 10 - 1e-6) : Math.floor(x * 10 + 1e-6);
+    var m = Math.floor(tenths / 600);
+    var rem = tenths - m * 600;
+    return String(m).padStart(2, '0') + ':' + String(Math.floor(rem / 10)).padStart(2, '0') + '.' + (rem % 10);
+  }
+
+  var POOL_FIELD = { type:'num', key:'setup:poolLen', label:'每趟長度（公尺）', chips:[20, 25], max:50, hint:'規則：每趟 20–25 公尺，依場地設定。' };
+
+  function partialChips(L){ return [0, 5, 10, 15, 20].filter(function(v){ return v < L; }); }
+
+  function lengthReview(L, maxLens, needPartial){
+    var f = [{ type:'step', key:'lens', label:'完成趟數（有觸牆的趟數）', min:0, max:maxLens }];
+    if (needPartial) f.push({ type:'num', key:'partial', label:'最後一趟前進距離（公尺）', max:L, chips:partialChips(L), hint:'依結束信號時選手呼吸道的位置；沒前進就填 0。' });
+    return f;
+  }
+
+  function limitCues(s, t, limit){
+    var remain = limit - elapsedS(s, t), out = [];
+    [[60, '剩 1 分鐘'], [30, '剩 30 秒'], [10, '剩 10 秒']].forEach(function(p){
+      if (remain <= p[0]) out.push({ key:'L' + p[0], kind:'warn', msg:p[1] });
+    });
+    return out;
+  }
+
+  /* 距離衝刺／計時衝刺共用：每次觸牆按一下，潛水趟與水面趟自動交替（第 1 趟是潛水） */
+  function lengthView(s, t, limit, target){
+    var L = poolLen(s), k = countMarks(s, 'len'), isDive = (k % 2 === 0);
+    var remain = limit - elapsedS(s, t);
+    var needed = target ? Math.ceil(target / L) : 0;
+    var isLast = needed && (k + 1 >= needed);
+    return {
+      ph: isDive ? 'dive' : 'surface', rel: isDive ? 'dive' : 'surface',
+      label: '第 ' + (k + 1) + (needed ? ' / ' + needed : '') + ' 趟・' + (isDive ? '潛水' : '水面游泳'),
+      clockLabel:'剩餘時間', clock:fmtClock(remain, true), alarm: remain <= 10,
+      info:['已完成 <b>' + k + '</b> 趟（' + round1(k * L) + ' m）'],
+      primary:{ act:'len', label: isLast ? '觸牆・完成 ' + target + ' m' : '觸牆・' + (isDive ? '潛水' : '水面') + '趟完成', finish: !!isLast }
+    };
+  }
+
+  function cdAccum(s, t){
+    var end = endT(s, t), apnea = 0, open = s.startAt;
+    s.marks.forEach(function(m){
+      if (m.k === 'surf' && open !== null){ apnea += secBetween(open, m.t); open = null; }
+      else if (m.k === 'apnea' && open === null){ open = m.t; }
+    });
+    if (open !== null) apnea += secBetween(open, end);
+    var total = secBetween(s.startAt, end);
+    return { apnea:apnea, surface:Math.max(0, total - apnea), total:total };
+  }
+
+  /* 救援：救援指令起算；被救者出水後的水面救援程序 20 秒不計入表現時間，
+     超過 20 秒的部分照算；之後拖帶到觸牆為止。 */
+  function rescueTimes(s, t){
+    var end = endT(s, t), r = findMark(s, 'rescue'), su = findMark(s, 'surface'), tw = findMark(s, 'tow');
+    var out = { rescued:!!r, surfaced:!!su, towing:!!tw, tSurf:0, proc:0, tow:0, perf:0 };
+    if (!r) return out;
+    out.tSurf = secBetween(r.t, su ? su.t : end);
+    if (su){
+      out.proc = secBetween(su.t, tw ? tw.t : end);
+      if (tw) out.tow = secBetween(tw.t, end);
+    }
+    out.perf = out.tSurf + Math.max(0, out.proc - 20) + out.tow;
+    return out;
+  }
+
+  function svhUps(s){ return s.marks.filter(function(m){ return m.k === 'up'; }); }
+  function svhDepth(s){
+    var total = 0;
+    svhUps(s).forEach(function(m, i){
+      if (m.tag) total += 10;
+      else total += Math.min(10, Math.max(0, parseFloat(s.depths[i]) || 0));
+    });
+    return round1(total);
+  }
+
+  function makeRescueSpec(deep){
+    var defLimit = deep ? 45 : 15;
+    return {
+      setup:[{ type:'num', key:'setup:limit', label: deep ? '帶被救者出水時限（秒）' : '救援時間限制（秒）', chips:[defLimit], max:120,
+        hint: deep ? '教材：救援指令後 45 秒內要把被救者帶到水面，超過列為取消資格。' : '教材：救援指令後 15 秒內要把被救者帶到水面；比時限快的每秒 +5。' }],
+      setupDefaults:{ limit:defLimit },
+      startLabel:'第一指令 ▶（被救者下潛）',
+      steps:[
+        '下第一指令（被救者下潛）時按開始，畫面倒數 10 秒提醒下救援指令。',
+        '下救援指令時按大按鈕，表現時間從這裡開始算，同時倒數 ' + defLimit + ' 秒出水時限。',
+        '被救者出水按一下：接著 20 秒水面救援程序不計時，吹-拍-說、救援呼吸在這段按（上限 5 次／2 次）。',
+        '開始拖帶按一下，觸牆完成再按一下。濺水、借助物體隨時可按。'
+      ],
+      counters:[
+        { id:'blow_tap_talk', name:'吹-拍-說', sub:'最多 5 次', rel:'proc' },
+        { id:'rescue_breath', name:'救援呼吸', sub:'最多 2 次', rel:'proc' },
+        { id:'splash_face', name:'水濺到被救者臉', sub:'每次' },
+        { id:'object_assist', name:'借助附近物體', sub:'浮標／潛水線／牆／底部' }
+      ],
+      view:function(s, t){
+        var lim = setupLimit(s, defLimit), rt = rescueTimes(s, t);
+        var r = findMark(s, 'rescue'), su = findMark(s, 'surface'), tw = findMark(s, 'tow');
+        var perfInfo = '表現時間 <b>' + fmtClock(rt.perf) + '</b>';
+        if (!r){
+          var since = secBetween(s.startAt, t);
+          return { ph:'wait', rel:'wait', label:'被救者下潛中', clockLabel: since < 10 ? '距離救援指令' : '已過 10 秒，可下救援指令',
+            clock: since < 10 ? fmtClock(10 - since, true) : '+' + fmtClock(since - 10), info:['下救援指令的同時按大按鈕'],
+            primary:{ act:'rescue', label:'救援指令 ▶ 開始計時' } };
+        }
+        if (!su){
+          var e = rt.tSurf;
+          return { ph:'dive', rel:'dive', label:'救援中：帶被救者出水', clockLabel: e <= lim ? '出水時限倒數' : '已超過出水時限',
+            clock: e <= lim ? fmtClock(lim - e, true) : '+' + fmtClock(e - lim), alarm: e > lim, info:[perfInfo],
+            primary:{ act:'surface', label:'被救者出水' } };
+        }
+        if (!tw){
+          var p = rt.proc;
+          return { ph:'proc', rel:'proc', label:'水面救援程序（20 秒內不計時）', clockLabel: p <= 20 ? '程序倒數' : '超過 20 秒（計入表現時間）',
+            clock: p <= 20 ? fmtClock(20 - p, true) : '+' + fmtClock(p - 20), alarm: p > 20,
+            info:['吹-拍-說 <b>' + cnt(s, 'blow_tap_talk') + '</b>/5', '救援呼吸 <b>' + cnt(s, 'rescue_breath') + '</b>/2', perfInfo],
+            primary:{ act:'tow', label:'開始拖帶 25 m' } };
+        }
+        return { ph:'surface', rel:'tow', label:'拖帶 25 m', clockLabel:'表現時間', clock:fmtClock(rt.perf), info:[],
+          primary:{ act:'finish', label:'觸牆・完成', finish:true } };
+      },
+      cues:function(s, t){
+        var out = [], r = findMark(s, 'rescue'), su = findMark(s, 'surface'), tw = findMark(s, 'tow'), lim = setupLimit(s, defLimit);
+        if (!r){ if (secBetween(s.startAt, t) >= 10) out.push({ key:'go', kind:'go', msg:'10 秒到：可下救援指令' }); }
+        else if (!su){
+          var e = secBetween(r.t, t);
+          if (e >= lim - 5) out.push({ key:'sw', kind:'warn', msg:'出水時限剩 5 秒' });
+          if (e >= lim) out.push({ key:'so', kind:'alarm', msg:'已超過出水時限' });
+        } else if (!tw){
+          var p = secBetween(su.t, t);
+          if (p >= 15) out.push({ key:'pw', kind:'warn', msg:'水面程序剩 5 秒' });
+          if (p >= 20) out.push({ key:'po', kind:'alarm', msg:'水面程序 20 秒到' });
+        }
+        return out;
+      },
+      act:{
+        rescue:function(s, t){ s.marks.push({ k:'rescue', t:t }); },
+        surface:function(s, t){ s.marks.push({ k:'surface', t:t }); if (deep) s.toggles.brought_to_surface = true; },
+        tow:function(s, t){ s.marks.push({ k:'tow', t:t }); }
+      },
+      doneClock:function(s, t){ return { label:'表現時間（不含 20 秒程序）', clock:fmtClock(rescueTimes(s, t).perf) }; },
+      warnings:function(s, t){
+        var rt = rescueTimes(s, t), lim = setupLimit(s, defLimit), w = [];
+        if (!rt.rescued) w.push('沒有記錄到救援指令，表現時間是 0。');
+        else if (!rt.surfaced) w.push('沒有記錄到被救者出水。');
+        if (rt.surfaced && rt.tSurf > lim) w.push('帶出水用了 ' + round1(rt.tSurf) + ' 秒，超過 ' + lim + ' 秒時限。教材列為取消資格，分數仍照成績單算，請裁判判定。');
+        if (rt.surfaced && rt.proc > 20) w.push('水面救援程序用了 ' + round1(rt.proc) + ' 秒，超過 20 秒的 ' + round1(rt.proc - 20) + ' 秒已算進表現時間。');
+        return w;
+      },
+      review:function(){ return deep ? [{ type:'tog', key:'tog:brought_to_surface', label:'從救援深度帶被救者至水面（+30）' }] : []; },
+      derive:function(s, t){
+        var rt = rescueTimes(s, t), lim = setupLimit(s, defLimit);
+        var out = {
+          blow_tap_talk:Math.min(5, cnt(s, 'blow_tap_talk')),
+          rescue_breath:Math.min(2, cnt(s, 'rescue_breath')),
+          performance_time:round1(rt.perf),
+          splash_face:cnt(s, 'splash_face'),
+          object_assist:cnt(s, 'object_assist')
+        };
+        if (deep) out.brought_to_surface = !!s.toggles.brought_to_surface;
+        else out.time_under_limit = rt.surfaced ? round1(Math.max(0, lim - round1(rt.tSurf))) : 0;
+        return out;
+      }
+    };
+  }
+
+  var LIVE_SPECS = {
+    'distance-attack': {
+      limit:600,
+      setup:[POOL_FIELD],
+      startLabel:'開始信號 ▶（第 1 趟潛水）',
+      steps:[
+        '選每趟長度，開始信號時按「開始」，畫面倒數 10 分鐘。',
+        '選手每次觸牆就按最下面的大按鈕，潛水趟（藍）和水面趟（黃）自動交替。',
+        '違規直接按對應按鈕，跟目前這一趟有關的會亮黃框。',
+        '10 分鐘到會自動停表並震動，再填最後一趟前進的距離。'
+      ],
+      counters:[
+        { id:'not_sub_1_5m', name:'1.5 m 前未潛入', sub:'潛水趟開始時', rel:'dive' },
+        { id:'surface_early', name:'潛水趟提前出水', sub:'沒潛完整趟', rel:'dive' },
+        { id:'apnea_over5s', name:'閉氣超過 5 秒', sub:'水面趟期間', rel:'surface', wide:true }
+      ],
+      view:function(s, t){ return lengthView(s, t, 600, 0); },
+      cues:function(s, t){ return limitCues(s, t, 600); },
+      act:{ len:function(s, t){ s.marks.push({ k:'len', t:t }); } },
+      lensBase:function(s){ return countMarks(s, 'len'); },
+      review:function(s){ return lengthReview(poolLen(s), 999, true); },
+      derive:function(s){
+        var lens = lensDone(s, countMarks(s, 'len'));
+        var meters = lens * poolLen(s) + (isEnded(s) ? partialVal(s) : 0);
+        return { meters:round1(meters), apnea_over5s:cnt(s, 'apnea_over5s'), not_sub_1_5m:cnt(s, 'not_sub_1_5m'), surface_early:cnt(s, 'surface_early') };
+      }
+    },
+
+    'time-attack': {
+      limit:900,
+      setup:[POOL_FIELD],
+      startLabel:'開始信號 ▶（第 1 趟潛水）',
+      steps:[
+        '選每趟長度（400 m 需要的趟數會自動算），開始信號時按「開始」，倒數 15 分鐘。',
+        '選手每次觸牆按大按鈕，潛水／水面自動交替；最後一趟按鈕會變成「完成 400 m」並停表。',
+        '完成秒數就是「每秒懲罰」的秒數；15 分鐘到沒完成會自動停表，並自動扣「400m未完成」。',
+        '違規直接按對應按鈕。'
+      ],
+      counters:[
+        { id:'not_sub_1_5m', name:'1.5 m 前未潛入', sub:'潛水趟開始時', rel:'dive' },
+        { id:'surface_early', name:'潛水趟提前出水', sub:'沒潛完整趟', rel:'dive' },
+        { id:'apnea_over5s', name:'閉氣超過 5 秒', sub:'水面趟期間', rel:'surface', wide:true }
+      ],
+      view:function(s, t){ return lengthView(s, t, 900, 400); },
+      cues:function(s, t){ return limitCues(s, t, 900); },
+      act:{
+        len:function(s, t){
+          s.marks.push({ k:'len', t:t });
+          if (countMarks(s, 'len') * poolLen(s) >= 400) liveEnd(s, t, 'complete');
+        }
+      },
+      lensBase:function(s){ return countMarks(s, 'len'); },
+      doneClock:function(s, t){ return { label: s.endReason === 'complete' ? '完成 400 m 用時' : '表現時間', clock:fmtClock(elapsedS(s, t)) }; },
+      warnings:function(s){ return s.endReason === 'complete' ? [] : ['沒有完成 400 m：「400m未完成」會自動勾選（−50），時間懲罰算到結束為止（時間到就是 900 秒）。']; },
+      review:function(s){ return s.endReason === 'complete' ? [] : lengthReview(poolLen(s), Math.ceil(400 / poolLen(s)), true); },
+      derive:function(s, t){
+        var complete = s.endReason === 'complete';
+        var lens = lensDone(s, countMarks(s, 'len'));
+        var meters = complete ? 400 : Math.min(400, lens * poolLen(s) + (isEnded(s) ? partialVal(s) : 0));
+        return {
+          meters:round1(meters),
+          time_penalty:round1(Math.min(900, elapsedS(s, t))),
+          apnea_over5s:cnt(s, 'apnea_over5s'), not_sub_1_5m:cnt(s, 'not_sub_1_5m'), surface_early:cnt(s, 'surface_early'),
+          not_finish_400: isEnded(s) && meters < 400
+        };
+      }
+    },
+
+    'cross-discipline': {
+      startLabel:'開始 ▶（選手開始靜態閉氣）',
+      steps:[
+        '選手開始靜態閉氣時按「開始」，閉氣計時（藍）就開始。',
+        '出水按一下，換成水面游泳＋換氣計時（黃）；下一次開始靜態閉氣再按一下。',
+        '閉氣秒數（+1/秒）和水面秒數（−0.5/秒）自動分開累計，第 10 趟觸牆按「完成」。',
+        '違規直接按對應按鈕；中途放棄按右上「結束」，會自動勾「表現未完成」。'
+      ],
+      counters:[
+        { id:'surface_early', name:'潛水趟提前出水', sub:'沒潛完整趟', rel:'apnea' },
+        { id:'apnea_over5s', name:'閉氣超過 5 秒', sub:'水面趟期間', rel:'surface' }
+      ],
+      view:function(s, t){
+        var n = countMarks(s, 'surf'), lm = lastMark(s), inApnea = !lm || lm.k === 'apnea';
+        var cur = secBetween(lm ? lm.t : s.startAt, t), acc = cdAccum(s, t);
+        var info = ['閉氣累計 <b>' + round1(acc.apnea).toFixed(1) + '</b> 秒', '水面累計 <b>' + round1(acc.surface).toFixed(1) + '</b> 秒'];
+        if (inApnea){
+          var len = 2 * n + 1;
+          return { ph:'dive', rel:'apnea', label:'第 ' + len + ' / 10 趟・閉氣（靜態＋動態）', clockLabel:'本次閉氣', clock:fmtClock(cur), info:info,
+            primary:{ act:'surf', label:'出水・第 ' + len + ' 趟潛水完成' } };
+        }
+        var slen = 2 * n;
+        return { ph:'surface', rel:'surface', label:'第 ' + slen + ' / 10 趟・水面游泳＋換氣', clockLabel:'本段水面時間', clock:fmtClock(cur), info:info,
+          primary: n >= 5 ? { act:'finish', label:'觸牆・完成第 10 趟', finish:true } : { act:'apnea', label:'開始靜態閉氣（第 ' + (slen + 1) + ' 趟）' } };
+      },
+      act:{
+        surf:function(s, t){ s.marks.push({ k:'surf', t:t }); },
+        apnea:function(s, t){ s.marks.push({ k:'apnea', t:t }); }
+      },
+      onEnd:function(s, reason){ s.toggles.not_finished = (reason !== 'complete'); },
+      review:function(){ return [{ type:'tog', key:'tog:not_finished', label:'表現未完成（−100）' }]; },
+      derive:function(s, t){
+        var a = cdAccum(s, t);
+        return {
+          apnea_seconds:round1(a.apnea), swim_breath:round1(a.surface),
+          apnea_over5s:cnt(s, 'apnea_over5s'), surface_early:cnt(s, 'surface_early'),
+          not_finished:!!s.toggles.not_finished
+        };
+      }
+    },
+
+    'no-fins-glide': {
+      startLabel:'開始 ▶（選手開始閉氣）',
+      steps:[
+        '開始信號時按「開始」，閉氣計時開始。',
+        '中間最大的按鈕專門數手臂／腿部動作，每一下按一次（海豚踢配划手算一次）。',
+        '觸牆轉身按最下面的大按鈕；第 2 趟觸牆按「完成 50 m」停表。',
+        '中途出水按「提前出水」，再填出水時前進的距離（未滿 50 m 自動扣「表現未完成」）。'
+      ],
+      counters:[
+        { id:'limb_move', name:'手臂／腿部動作', sub:'每一下按一次', wide:true, big:true },
+        { id:'not_sub_1_5m', name:'1.5 m 前未潛入', sub:'表現開始時（按一下切換是／否）', kind:'toggle', wide:true }
+      ],
+      view:function(s, t){
+        var k = countMarks(s, 'turn');
+        return { ph:'dive', rel:'dive', label:'第 ' + (k + 1) + ' / 2 趟・無蹼潛水', clockLabel:'閉氣時間', clock:fmtClock(elapsedS(s, t)),
+          info:['動作 <b>' + cnt(s, 'limb_move') + '</b> 次'],
+          primary: k === 0 ? { act:'turn', label:'觸牆轉身・第 1 趟完成' } : { act:'finish', label:'觸牆・完成 50 m', finish:true },
+          secondary:{ act:'surfaceEnd', label:'提前出水（結束表現）', alt:true } };
+      },
+      act:{ turn:function(s, t){ s.marks.push({ k:'turn', t:t }); } },
+      lensBase:function(s){ return countMarks(s, 'turn'); },
+      warnings:function(s){ return s.endReason === 'complete' ? [] : ['提前結束：距離未滿 50 m 會自動勾選「表現未完成」（−100）。']; },
+      review:function(s){ return s.endReason === 'complete' ? [] : lengthReview(25, 2, true); },
+      derive:function(s, t){
+        var complete = s.endReason === 'complete';
+        var lens = complete ? 2 : lensDone(s, countMarks(s, 'turn'));
+        var meters = complete ? 50 : Math.min(50, lens * 25 + (isEnded(s) ? partialVal(s) : 0));
+        return {
+          meters:round1(meters), apnea_seconds:round1(elapsedS(s, t)), limb_move:cnt(s, 'limb_move'),
+          not_sub_1_5m:!!s.toggles.not_sub_1_5m, not_finished: isEnded(s) && meters < 50
+        };
+      }
+    },
+
+    'bottom-crawl': {
+      startLabel:'開始 ▶（選手開始閉氣）',
+      steps:[
+        '開始信號時按「開始」，閉氣計時開始（+0.2/秒）。',
+        '失去底部接觸、停頓超過 1 秒各有一顆大按鈕，看到就按。',
+        '觸牆按「完成一趟」停表；中途出水按「提前出水」，會自動勾「距離未完成」。'
+      ],
+      counters:[
+        { id:'lost_contact', name:'失去底部接觸', sub:'手腳都離開底部' },
+        { id:'stop_over1s', name:'停頓超過 1 秒', sub:'前進中斷' },
+        { id:'not_sub_1_5m', name:'1.5 m 前未潛入', sub:'表現開始時（按一下切換是／否）', kind:'toggle', wide:true }
+      ],
+      view:function(s, t){
+        return { ph:'dive', rel:'dive', label:'底部爬行（一趟）', clockLabel:'閉氣時間', clock:fmtClock(elapsedS(s, t)),
+          info:['失去接觸 <b>' + cnt(s, 'lost_contact') + '</b>', '停頓 <b>' + cnt(s, 'stop_over1s') + '</b>'],
+          primary:{ act:'finish', label:'觸牆・完成一趟', finish:true },
+          secondary:{ act:'surfaceEnd', label:'提前出水（距離未完成）', alt:true } };
+      },
+      onEnd:function(s, reason){ s.toggles.distance_not_fin = (reason !== 'complete'); },
+      review:function(){ return [{ type:'tog', key:'tog:distance_not_fin', label:'距離未完成（−10）' }]; },
+      derive:function(s, t){
+        return {
+          apnea_seconds:round1(elapsedS(s, t)), lost_contact:cnt(s, 'lost_contact'), stop_over1s:cnt(s, 'stop_over1s'),
+          distance_not_fin:!!s.toggles.distance_not_fin, not_sub_1_5m:!!s.toggles.not_sub_1_5m
+        };
+      }
+    },
+
+    'shallow-rescue': makeRescueSpec(false),
+
+    'speed-vertical-horizontal': {
+      startLabel:'開始信號 ▶（第 1 潛下潛）',
+      steps:[
+        '開始信號時按「開始」，總表現時間開始算（−0.5/秒）。',
+        '每次出水按「帶回標籤」或「沒有標籤」（沒標籤的深度最後看潛水電腦再填）。',
+        '游完 20 m 回到潛水線、開始下一潛時按一下；第 4 段游回並完成水面程序按「完成」。'
+      ],
+      counters:[],
+      view:function(s, t){
+        var ups = svhUps(s), started = countMarks(s, 'down') + 1, n = ups.length;
+        var tags = ups.filter(function(m){ return m.tag; }).length;
+        var v = { clockLabel:'總表現時間', clock:fmtClock(elapsedS(s, t)), info:['標籤 <b>' + tags + '</b> 張', '深度 <b>' + svhDepth(s) + '</b> m'] };
+        if (n < started){
+          v.ph = 'dive'; v.rel = 'dive'; v.label = '第 ' + started + ' / 4 潛・恆重下潛 10 m';
+          v.primary = { act:'upTag', label:'出水・帶回標籤' };
+          v.secondary = { act:'upNoTag', label:'出水・沒有標籤', alt:true };
+        } else if (n < 4){
+          v.ph = 'surface'; v.rel = 'surface'; v.label = '第 ' + n + ' / 4 段水面游泳（10 m 去回）';
+          v.primary = { act:'down', label:'回到潛水線・開始第 ' + (n + 1) + ' 潛' };
+        } else {
+          v.ph = 'surface'; v.rel = 'surface'; v.label = '第 4 / 4 段水面游泳＋水面程序';
+          v.primary = { act:'finish', label:'完成・結束表現', finish:true };
+        }
+        return v;
+      },
+      act:{
+        upTag:function(s, t){ s.marks.push({ k:'up', t:t, tag:true }); },
+        upNoTag:function(s, t){ s.marks.push({ k:'up', t:t, tag:false }); },
+        down:function(s, t){ s.marks.push({ k:'down', t:t }); }
+      },
+      review:function(s){
+        var f = [];
+        svhUps(s).forEach(function(m, i){
+          if (!m.tag) f.push({ type:'num', key:'depth:' + i, label:'第 ' + (i + 1) + ' 潛到達深度（公尺）', max:10, chips:[5, 8, 9, 10], hint:'沒帶回標籤，依教材看選手潛水電腦確認深度。' });
+        });
+        return f;
+      },
+      derive:function(s, t){
+        var tags = svhUps(s).filter(function(m){ return m.tag; }).length;
+        return { depth_meters:svhDepth(s), tags:tags, total_time:round1(elapsedS(s, t)) };
+      }
+    },
+
+    'deep-rescue': makeRescueSpec(true)
+  };
+
+  /* ---------- 工作階段：建立 / 儲存 / 復原 ---------- */
+  function newLiveSession(discId){
+    var spec = LIVE_SPECS[discId];
+    var setup = { poolLen: livePrefs.poolLen || 25 };
+    if (spec.setupDefaults) Object.keys(spec.setupDefaults).forEach(function(k){ setup[k] = spec.setupDefaults[k]; });
+    return { discId:discId, v:1, state:'setup', setup:setup, startAt:null, endAt:null, endReason:null,
+      marks:[], counts:{}, toggles:{}, early:false, late:false, partial:0, lensOverride:null, depths:{}, cues:{}, undo:[] };
+  }
+
+  function saveLive(){
+    try { localStorage.setItem(LIVE_KEY, JSON.stringify(liveSessions)); } catch (e){ /* 空間不足時只影響重新整理後的接續 */ }
+  }
+  function saveLivePrefs(){
+    try { localStorage.setItem(LIVE_PREF_KEY, JSON.stringify(livePrefs)); } catch (e){}
+  }
+
+  function liveSnapshot(s){
+    var c = {};
+    Object.keys(s).forEach(function(k){ if (k !== 'undo') c[k] = s[k]; });
+    return JSON.stringify(c);
+  }
+  function pushLiveUndo(s, label){
+    s.undo.push({ snap:liveSnapshot(s), label:label });
+    if (s.undo.length > 80) s.undo.shift();
+  }
+
+  function liveEnd(s, t, reason){
+    var spec = LIVE_SPECS[s.discId];
+    s.endAt = t;
+    s.endReason = reason;
+    s.state = 'review';
+    if (spec.onEnd) spec.onEnd(s, reason);
+  }
+
+  function dropLiveSession(discId){
+    if (!liveSessions[discId]) return;
+    if (liveOpenId === discId) closeLive();
+    delete liveSessions[discId];
+    setPanelLiveLock(discId, false);
+    saveLive();
+    updateLiveCard(discId);
+    camSync();
+  }
+
+  function buildLiveLog(s){
+    if (!s || s.startAt === null || s.startAt === undefined) return null;
+    return {
+      start: formatTimestamp(new Date(s.startAt)),
+      endReason: s.endReason,
+      durationSec: round1(elapsedS(s, nowMs())),
+      setup: s.setup,
+      marks: s.marks.map(function(m){ var o = { k:m.k, sec:round1(secBetween(s.startAt, m.t)) }; if (m.tag !== undefined) o.tag = m.tag; return o; }),
+      counts: s.counts, toggles: s.toggles, early: s.early, late: s.late,
+      partial: s.partial, lensOverride: s.lensOverride, depths: s.depths,
+      videos: clips.filter(function(c){ return c.discId === s.discId && c.sessionStart === s.startAt; }).map(function(c){
+        return { file:c.file, start:formatTimestamp(new Date(c.startAt)), offsetSec:c.offsetSec, durationSec:c.durationSec };
+      })
+    };
+  }
+
+  /* ---------- 寫入計分表 ---------- */
+  function syncLive(discId){
+    var s = liveSessions[discId];
+    if (!s || s.state === 'setup' || s.state === 'closed') return;
+    var spec = LIVE_SPECS[discId], disc = findDiscipline(discId);
+    var vals = spec.derive(s, nowMs());
+    disc.rows.forEach(function(row){
+      if (!(row.id in vals)) return;
+      var el = $(discId + '__row__' + row.id);
+      if (!el) return;
+      if (row.type === 'checkbox') el.checked = !!vals[row.id];
+      else el.value = String(round1(vals[row.id]));
+    });
+    if (disc.hasViolations){
+      var earlyEl = $(discId + '__violation__early'), lateEl = $(discId + '__violation__late');
+      if (earlyEl) earlyEl.checked = !!s.early;
+      if (lateEl) lateEl.checked = !!s.late;
+    }
+    recalc(discId);
+  }
+
+  function setPanelLiveLock(discId, locked){
+    var panel = $('panel__' + discId);
+    if (!panel) return;
+    panel.classList.toggle('live-locked', !!locked);
+    panel.querySelectorAll('.score-table input, .violation-input').forEach(function(el){ el.disabled = !!locked; });
+  }
+
+  function updateLiveCard(discId){
+    var st = $(discId + '__liveState'), btn = $(discId + '__liveOpen');
+    if (!st || !btn) return;
+    var s = liveSessions[discId];
+    var state = s ? s.state : 'none';
+    st.classList.toggle('is-active', state === 'running' || state === 'review');
+    if (state === 'running'){
+      st.textContent = '進行中・' + formatTimestamp(new Date(s.startAt)).slice(11) + ' 開始';
+      btn.textContent = '回到現場計時';
+    } else if (state === 'review'){
+      st.textContent = '已結束，待確認';
+      btn.textContent = '回到現場結果';
+    } else if (state === 'closed'){
+      st.textContent = '已帶入下方計分表';
+      btn.textContent = '重新開始現場計時';
+    } else {
+      st.textContent = '尚未開始';
+      btn.textContent = '進入現場計時';
+    }
+  }
+
+  /* ---------- 回饋：震動 / 閃光 / 聲音 / 提示 ---------- */
+  var LIVE_VIB = { tap:[35], phase:[90], phase2:[45, 70, 45], phase3:[30, 40, 30, 40, 30], end:[150, 80, 150, 80, 300], warn:[200, 120, 200], alarm:[450, 150, 450], go:[300], undo:[20, 50, 20] };
+  var LIVE_BEEP = { tap:[[880, .06]], phase:[[660, .14]], phase2:[[660, .08], [0, .06], [660, .08]], phase3:[[520, .06], [0, .05], [520, .06], [0, .05], [520, .06]],
+    end:[[880, .15], [0, .08], [1175, .3]], warn:[[440, .2], [0, .1], [440, .2]], alarm:[[330, .45], [0, .1], [330, .45]], go:[[990, .3]], undo:[[300, .08]] };
+
+  function getAudio(){
+    if (!liveAudio){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { liveAudio = new AC(); } catch (e){ return null; }
+    }
+    if (liveAudio.state === 'suspended' && liveAudio.resume) liveAudio.resume();
+    return liveAudio;
+  }
+
+  function liveBeep(kind){
+    var ctx = getAudio();
+    if (!ctx) return;
+    var seq = LIVE_BEEP[kind] || LIVE_BEEP.tap;
+    var t0 = ctx.currentTime + 0.01;
+    seq.forEach(function(p){
+      if (p[0] > 0){
+        try {
+          var o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'square';
+          o.frequency.value = p[0];
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + p[1]);
+          o.connect(g); g.connect(ctx.destination);
+          o.start(t0); o.stop(t0 + p[1] + 0.02);
+        } catch (e){}
+      }
+      t0 += p[1];
+    });
+  }
+
+  function liveCue(kind, msg){
+    try { if (navigator.vibrate) navigator.vibrate(LIVE_VIB[kind] || [35]); } catch (e){}
+    if (livePrefs.sound) liveBeep(kind);
+    var fl = $('live-flash');
+    if (fl && liveOpenId){
+      fl.className = 'live-flash';
+      void fl.offsetWidth;
+      fl.className = 'live-flash go' + ((kind === 'warn' || kind === 'alarm') ? ' warn' : (kind === 'end' ? ' end' : ''));
+    }
+    if (msg) liveCueMsg = { text:msg, until:nowMs() + 4000 };
+  }
+
+  function liveToast(msg){
+    var el = $('live-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(liveToastTimer);
+    liveToastTimer = setTimeout(function(){ el.classList.remove('show'); }, 1400);
+  }
+
+  function liveWake(on){
+    if (on){
+      if (navigator.wakeLock && !liveWakeLock){
+        navigator.wakeLock.request('screen').then(function(lock){
+          liveWakeLock = lock;
+          lock.addEventListener('release', function(){ liveWakeLock = null; });
+        }).catch(function(){});
+      }
+    } else if (liveWakeLock){
+      liveWakeLock.release().catch(function(){});
+      liveWakeLock = null;
+    }
+  }
+
+  /* ---------- 計時迴圈 ---------- */
+  function ensureLiveTick(){
+    if (!liveTickHandle) liveTickHandle = setInterval(liveTick, 100);
+  }
+
+  function checkLiveCues(discId, s, t){
+    var spec = LIVE_SPECS[discId];
+    if (!spec.cues) return;
+    var fresh = spec.cues(s, t).filter(function(c){ return !s.cues[c.key]; });
+    if (!fresh.length) return;
+    fresh.forEach(function(c){ s.cues[c.key] = true; });
+    var last = fresh[fresh.length - 1];
+    liveCue(last.kind, last.msg);
+    saveLive();
+  }
+
+  function liveTick(){
+    var t = nowMs(), anyRunning = false;
+    Object.keys(liveSessions).forEach(function(id){
+      var s = liveSessions[id];
+      if (s.state !== 'running') return;
+      anyRunning = true;
+      var spec = LIVE_SPECS[id];
+      if (spec.limit && (t - s.startAt) >= spec.limit * 1000){
+        /* 時間到就是結束信號：自動停表，之後的距離不算 */
+        liveEnd(s, s.startAt + spec.limit * 1000, 'limit');
+        liveCue('end', '時間到！請記錄選手呼吸道位置');
+        afterLiveChange(id);
+        return;
+      }
+      checkLiveCues(id, s, t);
+      syncLive(id);
+    });
+    if (liveOpenId) renderLiveStatus();
+    if (!anyRunning && !liveOpenId && liveTickHandle){
+      clearInterval(liveTickHandle);
+      liveTickHandle = null;
+    }
+  }
+
+  function afterLiveChange(discId){
+    saveLive();
+    syncLive(discId);
+    updateLiveCard(discId);
+    camSync();
+    if (liveOpenId === discId) renderLive();
+  }
+
+  /* ---------- 動作 ---------- */
+  function liveStart(discId, t){
+    var s = liveSessions[discId];
+    pushLiveUndo(s, '開始');
+    clearPanelInputs(discId);
+    s.startAt = t;
+    s.state = 'running';
+    s.marks = []; s.counts = {}; s.toggles = {}; s.cues = {};
+    s.endAt = null; s.endReason = null; s.partial = 0; s.lensOverride = null; s.depths = {};
+    setPanelLiveLock(discId, true);
+    ensureLiveTick();
+    afterLiveChange(discId);
+    var v = LIVE_SPECS[discId].view(s, nowMs());
+    liveCue(v.ph === 'surface' ? 'phase2' : 'phase', null);
+  }
+
+  function liveAct(discId, actName, t, label){
+    var s = liveSessions[discId], spec = LIVE_SPECS[discId];
+    if (!s || s.state !== 'running') return;
+    pushLiveUndo(s, label);
+    if (actName === 'finish') liveEnd(s, t, 'complete');
+    else if (actName === 'surfaceEnd') liveEnd(s, t, 'early');
+    else if (spec.act && spec.act[actName]) spec.act[actName](s, t);
+    afterLiveChange(discId);
+    if (s.state === 'review'){
+      liveCue('end', '表現結束');
+    } else {
+      var v = spec.view(s, nowMs());
+      liveCue(v.ph === 'surface' ? 'phase2' : (v.ph === 'proc' ? 'phase3' : 'phase'), null);
+    }
+  }
+
+  function doLiveUndo(discId){
+    var s = liveSessions[discId];
+    if (!s || !s.undo.length) return;
+    var u = s.undo.pop();
+    var stack = s.undo;
+    var restored = JSON.parse(u.snap);
+    Object.keys(s).forEach(function(k){ delete s[k]; });
+    Object.keys(restored).forEach(function(k){ s[k] = restored[k]; });
+    s.undo = stack;
+    if (s.state === 'setup'){
+      setPanelLiveLock(discId, false);
+      clearPanelInputs(discId);
+    } else {
+      setPanelLiveLock(discId, true);
+      ensureLiveTick();
+    }
+    liveCue('undo', null);
+    liveToast('已復原：' + u.label);
+    afterLiveChange(discId);
+  }
+
+  function findCounter(spec, id){
+    var list = spec.counters || [];
+    for (var i = 0; i < list.length; i++){ if (list[i].id === id) return list[i]; }
+    return null;
+  }
+
+  /* ---------- 設定 / 結束確認欄位 ---------- */
+  function findLiveField(s, key){
+    var spec = LIVE_SPECS[s.discId];
+    var list = s.state === 'setup' ? (spec.setup || []) : (spec.review ? spec.review(s) : []);
+    for (var i = 0; i < list.length; i++){ if (list[i].key === key) return list[i]; }
+    return null;
+  }
+
+  function getLiveField(s, key){
+    var spec = LIVE_SPECS[s.discId];
+    if (key.indexOf('setup:') === 0) return s.setup[key.slice(6)];
+    if (key === 'lens') return lensDone(s, spec.lensBase ? spec.lensBase(s) : 0);
+    if (key === 'partial') return s.partial || 0;
+    if (key.indexOf('depth:') === 0) return s.depths[key.slice(6)] || 0;
+    if (key.indexOf('tog:') === 0) return !!s.toggles[key.slice(4)];
+    return 0;
+  }
+
+  function setLiveField(s, key, v){
+    var f = findLiveField(s, key);
+    if (key.indexOf('tog:') === 0){ s.toggles[key.slice(4)] = !!v; return; }
+    v = parseFloat(v);
+    if (isNaN(v) || v < 0) v = 0;
+    if (f && f.max !== undefined && v > f.max) v = f.max;
+    if (f && f.min !== undefined && v < f.min) v = f.min;
+    if (key.indexOf('setup:') === 0){
+      var sk = key.slice(6);
+      s.setup[sk] = v;
+      if (sk === 'poolLen' && v > 0){ livePrefs.poolLen = v; saveLivePrefs(); }
+    } else if (key === 'lens') s.lensOverride = v;
+    else if (key === 'partial') s.partial = v;
+    else if (key.indexOf('depth:') === 0) s.depths[key.slice(6)] = v;
+  }
+
+  function liveFieldHTML(s, f){
+    var v = getLiveField(s, f.key);
+    var hint = f.hint ? '<div class="hint">' + escapeHtml(f.hint) + '</div>' : '';
+    if (f.type === 'step'){
+      return '<div class="live-field"><label>' + escapeHtml(f.label) + '</label>' +
+        '<div class="live-stepper">' +
+          '<button type="button" class="live-chip" data-live="step" data-key="' + f.key + '" data-delta="-1" aria-label="減一">−</button>' +
+          '<span class="live-step-val">' + escapeHtml(v) + '</span>' +
+          '<button type="button" class="live-chip" data-live="step" data-key="' + f.key + '" data-delta="1" aria-label="加一">＋</button>' +
+        '</div>' + hint + '</div>';
+    }
+    if (f.type === 'tog'){
+      return '<div class="live-field"><label>' + escapeHtml(f.label) + '</label>' +
+        '<div class="live-chips"><button type="button" class="live-chip' + (v ? ' on bad' : '') + '" data-live="tog" data-key="' + f.key + '">' + (v ? '是' : '否') + '</button></div>' + hint + '</div>';
+    }
+    var inputId = 'live-f-' + f.key.replace(/[^a-z0-9]/gi, '_');
+    var chips = (f.chips || []).map(function(c){
+      return '<button type="button" class="live-chip' + (Number(v) === c ? ' on' : '') + '" data-live="chip" data-key="' + f.key + '" data-val="' + c + '">' + c + '</button>';
+    }).join('');
+    return '<div class="live-field"><label for="' + inputId + '">' + escapeHtml(f.label) + '</label>' +
+      '<div class="live-chips">' +
+        '<input id="' + inputId + '" class="live-num" type="number" inputmode="decimal" min="0" step="any"' + (f.max !== undefined ? ' max="' + f.max + '"' : '') +
+          ' value="' + escapeHtml(v) + '" data-live-input="' + f.key + '">' + chips +
+      '</div>' + hint + '</div>';
+  }
+
+  function liveVioHTML(s){
+    return '<div class="live-vios">' +
+      '<button type="button" class="live-vio' + (s.early ? ' on' : '') + '" data-live="vio" data-id="early">提早入水 −5%' + (s.early ? ' ✓' : '') + '</button>' +
+      '<button type="button" class="live-vio' + (s.late ? ' on' : '') + '" data-live="vio" data-id="late">延遲入水 −5%' + (s.late ? ' ✓' : '') + '</button>' +
+    '</div>';
+  }
+
+  function liveSummaryHTML(discId){
+    var disc = findDiscipline(discId);
+    var rows = disc.rows.map(function(row){
+      var el = $(discId + '__row__' + row.id), sub = $(discId + '__row__' + row.id + '__subtotal');
+      var q = row.type === 'checkbox' ? ((el && el.checked) ? '是' : '否') : ((el ? el.value : '0') + ' ' + (row.unit || ''));
+      return '<tr><td>' + escapeHtml(row.desc) + '<div class="q">' + escapeHtml(q) + '　× ' + formatSigned(row.value) + '</div></td><td>' + (sub ? sub.textContent : '0.00') + '</td></tr>';
+    }).join('');
+    var ded = disc.hasViolations ? '<div class="live-sum-line"><span>入水違規扣分</span><span>' + escapeHtml($(discId + '__summary__deduction').textContent) + '</span></div>' : '';
+    return '<table class="live-sum">' + rows + '</table>' + ded +
+      '<div class="live-final"><span>最終分數</span><span class="v">' + escapeHtml($(discId + '__summary__final').textContent) + '</span></div>';
+  }
+
+  /* ---------- 畫面 ---------- */
+  function liveViewFor(s, spec, t){
+    if (s.state === 'setup'){
+      return { ph:'wait', label:'準備開始', clockLabel: spec.limit ? '時限' : '計時', clock:fmtClock(spec.limit || 0), info:['確認設定後，按最下面的大按鈕開始'] };
+    }
+    if (s.state === 'running') return spec.view(s, t);
+    var reason = { complete:'完成', limit:'時間到', early:'提前結束' }[s.endReason] || '';
+    var dc = spec.doneClock ? spec.doneClock(s, t) : { label:'表現時間', clock:fmtClock(elapsedS(s, t)) };
+    return { ph:'done', label:'表現結束・' + reason, clockLabel:dc.label, clock:dc.clock, info:[] };
+  }
+
+  function renderLiveStatus(){
+    var id = liveOpenId;
+    var s = id && liveSessions[id];
+    if (!s) return;
+    var spec = LIVE_SPECS[id], t = nowMs();
+    var v = liveViewFor(s, spec, t);
+    var live = $('live');
+    live.setAttribute('data-ph', v.ph || 'wait');
+    live.setAttribute('data-alarm', v.alarm ? '1' : '0');
+    var info = (v.info || []).slice();
+    if (s.state !== 'setup'){
+      var finalEl = $(id + '__summary__final');
+      info.push('目前分數 <b>' + escapeHtml(finalEl ? finalEl.textContent : '0.00') + '</b>');
+    }
+    var cue = liveCueMsg.until > t ? liveCueMsg.text : '';
+    $('live-status').innerHTML =
+      '<div class="live-phase">' + escapeHtml(v.label) + '</div>' +
+      '<div class="live-clock-label">' + escapeHtml(v.clockLabel || '') + '</div>' +
+      '<div class="live-clock">' + escapeHtml(v.clock) + '</div>' +
+      '<div class="live-info">' + info.map(function(x){ return '<span>' + x + '</span>'; }).join('') + '</div>' +
+      '<div class="live-cue">' + escapeHtml(cue) + '</div>';
+    renderCamStrip();
+    renderLiveActions(v);
+  }
+
+  function renderLiveBody(){
+    var id = liveOpenId, s = liveSessions[id], spec = LIVE_SPECS[id], disc = findDiscipline(id), t = nowMs();
+    var html = '';
+    if (s.state === 'setup'){
+      html += '<div class="live-form">' +
+        (spec.setup || []).map(function(f){ return liveFieldHTML(s, f); }).join('') +
+        '<div class="live-field"><label>流程</label><ol class="live-steps">' +
+          spec.steps.map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ol></div>' +
+        '<div class="hint" style="opacity:.8;font-size:.85rem;">按下開始會清空本項計分表目前的數值（已儲存的歷史紀錄不受影響）。Android 會震動；iPhone 不支援網頁震動，建議開右上「聲音」。</div>' +
+      '</div>';
+    } else if (s.state === 'running'){
+      var v = spec.view(s, t);
+      if (disc.hasViolations) html += liveVioHTML(s);
+      var counters = spec.counters || [];
+      if (!counters.length){
+        html += '<div class="live-note">本項沒有次數型扣分，只需要按下方大按鈕記錄每一潛與每一段游泳。</div>';
+      } else {
+        html += '<div class="live-counters">' + counters.map(function(c){
+          var row = findRow(disc, c.id);
+          var pts = row ? formatSigned(row.value) : '';
+          var cls = 'live-ctr' + (c.wide ? ' wide' : '') + (c.big ? ' big' : '');
+          if (c.rel) cls += (c.rel === v.rel) ? ' rel' : ' dim';
+          var countText;
+          if (c.kind === 'toggle'){
+            var on = !!s.toggles[c.id];
+            if (on) cls += ' on';
+            countText = on ? '是' : '否';
+          } else {
+            var n = cnt(s, c.id);
+            if (row && row.max && n >= row.max) cls += ' maxed';
+            countText = String(n);
+          }
+          return '<button type="button" class="' + cls + '" data-live="ctr" data-id="' + c.id + '">' +
+            '<span class="ctr-pts">' + escapeHtml(pts) + '</span>' +
+            '<span><span class="ctr-name">' + escapeHtml(c.name) + '</span><br><span class="ctr-sub">' + escapeHtml(c.sub || '') + '</span></span>' +
+            '<span class="ctr-count">' + countText + '</span>' +
+          '</button>';
+        }).join('') + '</div>';
+      }
+    } else {
+      var warns = spec.warnings ? spec.warnings(s, t) : [];
+      html += '<div class="live-form">' +
+        warns.map(function(w){ return '<div class="live-warn">' + escapeHtml(w) + '</div>'; }).join('') +
+        (disc.hasViolations ? liveVioHTML(s) : '') +
+        (spec.review ? spec.review(s) : []).map(function(f){ return liveFieldHTML(s, f); }).join('') +
+        liveClipsHTML(id, s) +
+        '<div id="live-sum">' + liveSummaryHTML(id) + '</div>' +
+        '<div class="hint" style="opacity:.8;font-size:.85rem;">其他數值按「回到計分表確認」後，可以在計分表逐項修改。</div>' +
+      '</div>';
+    }
+    $('live-body').innerHTML = html;
+  }
+
+  function renderLiveActions(v){
+    var id = liveOpenId, s = liveSessions[id], spec = LIVE_SPECS[id];
+    var lastUndo = s.undo.length ? s.undo[s.undo.length - 1].label : '';
+    var sig = [s.state, v && v.primary ? v.primary.label : '', v && v.secondary ? v.secondary.label : '', s.undo.length, lastUndo].join('|');
+    if (sig === liveActionsSig) return;
+    liveActionsSig = sig;
+    var undoBtn = '<button type="button" class="live-btn live-undo" data-live="undo"' + (s.undo.length ? '' : ' disabled') + '>↶ 復原' +
+      (lastUndo ? '<small>' + escapeHtml(lastUndo) + '</small>' : '') + '</button>';
+    var html = '';
+    if (s.state === 'setup'){
+      html = '<button type="button" class="live-btn live-primary is-start span-all" data-live="start">' + escapeHtml(spec.startLabel || '開始 ▶') + '</button>';
+    } else if (s.state === 'running'){
+      if (v.secondary) html += '<button type="button" class="live-btn live-secondary span-all' + (v.secondary.alt ? ' is-alt' : '') + '" data-live="secondary">' + escapeHtml(v.secondary.label) + '</button>';
+      html += undoBtn;
+      html += '<button type="button" class="live-btn live-primary' + (v.primary.finish ? ' is-finish' : '') + '" data-live="primary">' + escapeHtml(v.primary.label) + '</button>';
+    } else {
+      html += '<button type="button" class="live-btn live-secondary span-all" data-live="save">直接儲存本次成績</button>';
+      html += undoBtn;
+      html += '<button type="button" class="live-btn live-primary is-finish" data-live="done">回到計分表確認</button>';
+    }
+    $('live-actions').innerHTML = html;
+  }
+
+  function renderLive(){
+    var id = liveOpenId;
+    if (!id) return;
+    var s = liveSessions[id];
+    if (!s){ closeLive(); return; }
+    var disc = findDiscipline(id);
+    $('live-title').textContent = disc.name + '・現場計時';
+    $('live-sound').textContent = livePrefs.sound ? '🔊 聲音' : '🔇 聲音';
+    $('live-end').style.visibility = s.state === 'running' ? 'visible' : 'hidden';
+    renderLiveBody();
+    liveActionsSig = '';
+    renderLiveStatus();
+  }
+
+  function openLive(discId){
+    if (!LIVE_SPECS[discId]) return;
+    var s = liveSessions[discId];
+    if (s && s.state === 'closed'){
+      showConfirmDialog('要重新開始一次現場計時嗎？\n開始後會清空本項計分表目前的數值（已儲存的歷史紀錄不受影響）。', function(){
+        liveSessions[discId] = newLiveSession(discId);
+        showLive(discId);
+      });
+      return;
+    }
+    if (!s) liveSessions[discId] = newLiveSession(discId);
+    showLive(discId);
+  }
+
+  function showLive(discId){
+    liveOpenId = discId;
+    liveActionsSig = '';
+    $('live').classList.add('open');
+    document.documentElement.classList.add('live-open');
+    liveWake(true);
+    ensureLiveTick();
+    camSync();
+    renderLive();
+  }
+
+  function closeLive(){
+    var id = liveOpenId;
+    liveOpenId = null;
+    $('live').classList.remove('open');
+    document.documentElement.classList.remove('live-open');
+    liveWake(false);
+    if (id && liveSessions[id] && liveSessions[id].state === 'setup'){
+      delete liveSessions[id];
+      saveLive();
+    }
+    if (id) updateLiveCard(id);
+    camSync();
+  }
+
+  function handleLiveClick(b, t){
+    var kind = b.getAttribute('data-live');
+    var id = liveOpenId;
+    if (!id) return;
+    var s = liveSessions[id], spec = LIVE_SPECS[id], disc = findDiscipline(id);
+    if (livePrefs.sound) getAudio();
+
+    if (kind === 'close'){ closeLive(); return; }
+    if (kind === 'video'){
+      livePrefs.video = !livePrefs.video;
+      saveLivePrefs();
+      if (livePrefs.video && cam.state === 'failed'){ cam.state = 'idle'; cam.msg = ''; }
+      camSync();
+      liveToast(livePrefs.video ? '錄影：開' : '錄影：關（只計時）');
+      return;
+    }
+    if (kind === 'clip-share' || kind === 'clip-dl'){
+      var clip = findClip(b.getAttribute('data-clip'));
+      if (clip){ if (kind === 'clip-share') clipShare(clip); else clipDownload(clip); }
+      return;
+    }
+    if (kind === 'sound'){
+      livePrefs.sound = !livePrefs.sound;
+      saveLivePrefs();
+      if (livePrefs.sound) liveBeep('tap');
+      $('live-sound').textContent = livePrefs.sound ? '🔊 聲音' : '🔇 聲音';
+      return;
+    }
+    if (kind === 'end'){
+      if (s.state !== 'running') return;
+      showConfirmDialog('確定要提前結束這次表現嗎？\n按錯可以用「復原」取消。', function(){
+        if (s.state !== 'running') return;
+        pushLiveUndo(s, '提前結束');
+        liveEnd(s, t, 'early');
+        afterLiveChange(id);
+        liveCue('end', '表現結束');
+      });
+      return;
+    }
+    if (kind === 'start'){
+      if (s.state !== 'setup') return;
+      liveStart(id, t);
+      return;
+    }
+    if (kind === 'primary' || kind === 'secondary'){
+      if (s.state !== 'running') return;
+      if (nowMs() < (liveCooldown.main || 0)){ liveToast('剛剛已記錄，請勿連按'); return; }
+      liveCooldown.main = nowMs() + 800;
+      var v = spec.view(s, t);
+      var a = kind === 'primary' ? v.primary : v.secondary;
+      if (a) liveAct(id, a.act, t, a.label);
+      return;
+    }
+    if (kind === 'undo'){ doLiveUndo(id); return; }
+    if (kind === 'ctr'){
+      if (s.state !== 'running') return;
+      var c = findCounter(spec, b.dataset.id);
+      if (!c) return;
+      if (nowMs() < (liveCooldown[c.id] || 0)) return;
+      liveCooldown[c.id] = nowMs() + 250;
+      if (c.kind === 'toggle'){
+        pushLiveUndo(s, c.name);
+        s.toggles[c.id] = !s.toggles[c.id];
+        liveCue('tap', null);
+        liveToast(c.name + '：' + (s.toggles[c.id] ? '是' : '否'));
+      } else {
+        var row = findRow(disc, c.id);
+        if (row && row.max && cnt(s, c.id) >= row.max){
+          liveCue('warn', null);
+          liveToast(c.name + ' 已達上限 ' + row.max + ' 次');
+          return;
+        }
+        pushLiveUndo(s, c.name + ' +1');
+        s.counts[c.id] = cnt(s, c.id) + 1;
+        liveCue('tap', null);
+        liveToast(c.name + '　第 ' + s.counts[c.id] + ' 次');
+      }
+      afterLiveChange(id);
+      return;
+    }
+    if (kind === 'vio'){
+      var key = b.dataset.id === 'early' ? 'early' : 'late';
+      pushLiveUndo(s, key === 'early' ? '提早入水' : '延遲入水');
+      s[key] = !s[key];
+      liveCue('tap', null);
+      afterLiveChange(id);
+      return;
+    }
+    if (kind === 'chip'){
+      setLiveField(s, b.dataset.key, b.dataset.val);
+      saveLive(); syncLive(id); renderLiveBody(); renderLiveStatus();
+      return;
+    }
+    if (kind === 'step'){
+      var f = findLiveField(s, b.dataset.key);
+      var cur = Number(getLiveField(s, b.dataset.key)) || 0;
+      var next = cur + parseInt(b.dataset.delta, 10);
+      if (f && f.min !== undefined) next = Math.max(f.min, next);
+      if (f && f.max !== undefined) next = Math.min(f.max, next);
+      setLiveField(s, b.dataset.key, next);
+      saveLive(); syncLive(id); renderLiveBody(); renderLiveStatus();
+      return;
+    }
+    if (kind === 'tog'){
+      setLiveField(s, b.dataset.key, !getLiveField(s, b.dataset.key));
+      saveLive(); syncLive(id); renderLiveBody(); renderLiveStatus();
+      return;
+    }
+    if (kind === 'done'){
+      s.state = 'closed';
+      setPanelLiveLock(id, false);
+      saveLive();
+      closeLive();
+      switchTab(id);
+      var card = $(id + '__scoreCard');
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior:'smooth', block:'start' });
+      return;
+    }
+    if (kind === 'save'){
+      doSaveCurrentScore(id);
+      return;
+    }
+  }
+
+  function handleLiveInput(e){
+    var target = e.target;
+    var key = target && target.getAttribute('data-live-input');
+    var id = liveOpenId;
+    if (!key || !id) return;
+    var s = liveSessions[id];
+    setLiveField(s, key, target.value);
+    saveLive();
+    syncLive(id);
+    var sum = $('live-sum');
+    if (sum) sum.innerHTML = liveSummaryHTML(id);
+    document.querySelectorAll('#live-body .live-chip[data-key="' + key + '"]').forEach(function(ch){
+      ch.classList.toggle('on', Number(ch.dataset.val) === Number(getLiveField(s, key)));
+    });
+    renderLiveStatus();
+  }
+
+  function loadLive(){
+    try {
+      var p = JSON.parse(localStorage.getItem(LIVE_PREF_KEY) || 'null');
+      if (p && typeof p === 'object'){ livePrefs.sound = !!p.sound; if (p.poolLen > 0) livePrefs.poolLen = p.poolLen; if (typeof p.video === 'boolean') livePrefs.video = p.video; }
+    } catch (e){}
+    var data = null;
+    try { data = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); } catch (e){ data = null; }
+    liveSessions = {};
+    if (data && typeof data === 'object'){
+      Object.keys(data).forEach(function(id){
+        var s = data[id];
+        if (!LIVE_SPECS[id] || !s || !s.state || s.state === 'setup') return;
+        if (!s.undo) s.undo = [];
+        liveSessions[id] = s;
+      });
+    }
+    Object.keys(LIVE_SPECS).forEach(function(id){
+      var s = liveSessions[id];
+      if (s && (s.state === 'running' || s.state === 'review')){
+        setPanelLiveLock(id, true);
+        syncLive(id);
+        if (s.state === 'running') ensureLiveTick();
+      }
+      updateLiveCard(id);
+    });
+    camSync();
+  }
+
+  function bindLiveEvents(){
+    var liveEl = $('live');
+    liveEl.addEventListener('pointerdown', function(e){
+      var b = e.target.closest('[data-live]');
+      if (b){ livePress.el = b; livePress.t = nowMs(); }
+    }, true);
+    liveEl.addEventListener('click', function(e){
+      var b = e.target.closest('[data-live]');
+      if (!b || b.disabled) return;
+      /* 時間以手指按下的瞬間為準，不是放開的瞬間 */
+      var t = (livePress.el === b && nowMs() - livePress.t < 1500) ? livePress.t : nowMs();
+      livePress.el = null;
+      handleLiveClick(b, t);
+    });
+    liveEl.addEventListener('input', handleLiveInput);
+    liveEl.addEventListener('focusin', function(e){
+      if (e.target && e.target.classList && e.target.classList.contains('live-num')) e.target.select();
+    });
+    document.addEventListener('visibilitychange', function(){
+      if (document.visibilityState === 'visible' && liveOpenId) liveWake(true);
+      camSync();
+    });
+    $('clips-list').addEventListener('click', function(e){
+      var b = e.target.closest('[data-clip-act]');
+      if (!b) return;
+      var c = findClip(b.getAttribute('data-clip'));
+      if (!c) return;
+      if (b.getAttribute('data-clip-act') === 'share') clipShare(c); else clipDownload(c);
+    });
+    window.addEventListener('beforeunload', function(e){
+      if (cam.rec || cam.stopping || clips.some(function(c){ return !c.saved; })){
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      }
+    });
+  }
+
+  /* =========================================================
+     8. 事件綁定
+     ========================================================= */
+  function handlePanelInput(e){
+    var target = e.target;
+    if (e.type === 'input' && target.tagName === 'INPUT' && target.type === 'number'){
+      sanitizeLiveInput(target);
+    }
+    var discId = target.dataset ? target.dataset.discipline : null;
+    if (!discId) return;
+    recalc(discId);
+  }
+
+  function handlePanelClick(e){
+    var btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    var action = btn.dataset.action;
+    if (action === 'live-open'){
+      openLive(btn.dataset.discipline);
+      return;
+    }
+    if (action === 'timer-card-toggle'){
+      handleTimerCardToggle(btn.dataset.discipline);
+      return;
+    }
+    if (action === 'timer-card-reset'){
+      var cardDiscId = btn.dataset.discipline;
+      showConfirmDialog('確定要重設本項計時嗎？已記錄的秒數將會清空。', function(){ handleTimerCardReset(cardDiscId); });
+      return;
+    }
+    if (action === 'reset-info'){
+      showConfirmDialog('確定要清空賽事資訊嗎？此操作不會影響已儲存的歷史紀錄。', resetEventInfo);
+      return;
+    }
+    var discId = btn.dataset.discipline;
+    if (action === 'save'){
+      saveCurrentScore(discId);
+    } else if (action === 'reset'){
+      showConfirmDialog('確定要清空本頁所有輸入嗎？（進行中的現場計時也會一起清掉）此操作不會影響已儲存的歷史紀錄。', function(){ resetPanel(discId); });
+    }
+  }
+
+  function bindEvents(){
+    $('tab-bar').addEventListener('click', function(e){
+      var btn = e.target.closest('.tab-btn');
+      if (!btn) return;
+      switchTab(btn.dataset.discipline);
+    });
+
+    var panelsContainer = $('panels');
+    panelsContainer.addEventListener('input', handlePanelInput);
+    panelsContainer.addEventListener('change', handlePanelInput);
+    panelsContainer.addEventListener('click', handlePanelClick);
+    /* 數量／時間輸入框（含分:秒欄位）預設值是 0，聚焦時全選內容，
+       這樣直接輸入新數字就會取代舊值，不用先手動刪除 0 */
+    panelsContainer.addEventListener('focusin', function(e){
+      var target = e.target;
+      if (target && target.tagName === 'INPUT' && target.classList.contains('qty-input')){
+        target.select();
+      }
+    });
+
+    $('history-tbody').addEventListener('click', function(e){
+      var loadBtn = e.target.closest('.btn-load');
+      var delBtn = e.target.closest('.btn-delete');
+      if (loadBtn) loadRecordById(loadBtn.dataset.recordId);
+      else if (delBtn) deleteRecordById(delBtn.dataset.recordId);
+    });
+
+    $('export-history-btn').addEventListener('click', function(){
+      showChoiceDialog('請選擇匯出格式', [
+        { label:'CSV（Excel 可開啟）', kind:'primary', onClick:exportTodayCSV },
+        { label:'JSON（完整資料）', kind:'primary', onClick:exportTodayJSON }
+      ]);
+    });
+    $('clear-history-btn').addEventListener('click', clearAllHistory);
+    bindLiveEvents();
+  }
+
+  /* =========================================================
+     11. 計時連動錄影
+     - 現場計時按「開始」就開始錄影，表現結束（完成／時間到／提前結束）就停止。
+     - 錄影列的開關由裁判決定要不要錄；設定會記在本機。
+     - 開不了相機（例如頁面嵌在別的網頁框架裡、權限被拒、裝置不支援）時
+       只計時、不中斷，錄影列顯示一行原因。
+     - 相機在進入現場計時畫面時就先打開（權限視窗在準備階段跳出，不拖慢開始）。
+     - 影片只放在記憶體：錄完用「存到照片／分享」或「下載」存出來。
+     - 所有錄影程式都包在 try/catch 裡，出錯也不影響計時與計分。
+     ========================================================= */
+  var CAM_PAGES_URL = 'bing-jhih.github.io/freediving-challenge';
+  var cam = { stream:null, state:'idle', msg:'', rec:null, recDisc:null, recSession:null, recStartAt:0, stopping:0, seq:0 };
+  var clips = [];
+
+  function camInFrame(){
+    try { return window.top !== window; } catch (e){ return true; }
+  }
+
+  function camStopTracks(stream){
+    try { stream.getTracks().forEach(function(tr){ tr.stop(); }); } catch (e){}
+  }
+
+  /* 現在應該錄影的那一場：畫面上開著且計時中的優先，否則任何計時中的 */
+  function camRecSession(){
+    if (!livePrefs.video) return null;
+    var s = liveOpenId && liveSessions[liveOpenId];
+    if (s && s.state === 'running') return s;
+    var ids = Object.keys(liveSessions);
+    for (var i = 0; i < ids.length; i++){
+      if (liveSessions[ids[i]].state === 'running') return liveSessions[ids[i]];
+    }
+    return null;
+  }
+
+  /* 需要開著相機：準備開始時（先預覽）或有計時進行中 */
+  function camWanted(){
+    if (!livePrefs.video) return false;
+    var s = liveOpenId && liveSessions[liveOpenId];
+    if (s && s.state === 'setup') return true;
+    return !!camRecSession();
+  }
+
+  /* iPhone／iPad Safari 錄 mp4；其他瀏覽器可能是 webm */
+  function camPickMime(){
+    if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
+    var list = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    for (var i = 0; i < list.length; i++){
+      try { if (MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e){}
+    }
+    return '';
+  }
+
+  function camFail(err){
+    var name = err && err.name;
+    cam.state = 'failed';
+    if (camInFrame()) cam.msg = '這個畫面開不了相機，只計時不錄影。要錄影請用 Safari 開 ' + CAM_PAGES_URL;
+    else if (name === 'NotAllowedError' || name === 'SecurityError') cam.msg = '相機權限被拒絕，只計時不錄影。請在瀏覽器設定允許相機後重新整理。';
+    else if (name === 'NotFoundError' || name === 'OverconstrainedError') cam.msg = '找不到可用的相機，只計時不錄影。';
+    else if (name === 'NotReadableError' || name === 'AbortError') cam.msg = '相機被其他 App 使用中，只計時不錄影。關掉那個 App 後把錄影關掉再打開重試。';
+    else cam.msg = '這個瀏覽器不支援網頁錄影，只計時不錄影。';
+    camAttachPreview();
+    renderCamStrip();
+  }
+
+  function camOpen(){
+    if (cam.state !== 'idle') return;
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || !window.MediaRecorder){
+      camFail(null);
+      return;
+    }
+    cam.state = 'opening';
+    cam.msg = '';
+    var token = ++cam.seq;
+    var video = { facingMode:'environment', width:{ ideal:1280 }, height:{ ideal:720 } };
+    var p;
+    try {
+      p = navigator.mediaDevices.getUserMedia({ video:video, audio:true }).catch(function(e1){
+        /* 麥克風不行就只錄畫面；在框架內被擋就直接放棄 */
+        if (camInFrame() && e1 && e1.name === 'NotAllowedError') throw e1;
+        return navigator.mediaDevices.getUserMedia({ video:video });
+      });
+    } catch (e){
+      camFail(e);
+      return;
+    }
+    p.then(function(stream){
+      if (token !== cam.seq || cam.state !== 'opening'){ camStopTracks(stream); return; }
+      cam.stream = stream;
+      cam.state = 'ready';
+      try {
+        stream.getVideoTracks().forEach(function(tr){
+          tr.addEventListener('ended', function(){ camLost(stream); });
+        });
+      } catch (e){}
+      camAttachPreview();
+      camSync();
+    }, function(err){
+      if (token !== cam.seq) return;
+      camFail(err);
+    });
+  }
+
+  /* 相機中途被收走（鎖螢幕、其他 App 搶用）：存下已錄的部分，回到畫面後自動接著錄下一段 */
+  function camLost(stream){
+    if (cam.stream !== stream) return;
+    cam.stream = null;
+    cam.state = 'idle';
+    if (cam.rec) camStopRec();
+    camStopTracks(stream);
+    camAttachPreview();
+    setTimeout(camSync, 300);
+  }
+
+  function camRelease(){
+    if (cam.state === 'opening'){ cam.seq++; cam.state = 'idle'; }
+    if (cam.stream){ camStopTracks(cam.stream); cam.stream = null; }
+    if (cam.state === 'ready') cam.state = 'idle';
+    camAttachPreview();
+  }
+
+  function camAttachPreview(){
+    var v = $('live-cam-prev');
+    if (!v) return;
+    try {
+      if (cam.stream){
+        if (v.srcObject !== cam.stream){
+          v.srcObject = cam.stream;
+          var p = v.play && v.play();
+          if (p && p.catch) p.catch(function(){});
+        }
+      } else if (v.srcObject){
+        v.srcObject = null;
+      }
+    } catch (e){}
+  }
+
+  function camSafeName(str){
+    return String(str || '').replace(/[\\\/:*?"<>|&#%\s]+/g, '_').replace(/^_+|_+$/g, '');
+  }
+
+  function camStartRec(s){
+    var mime = camPickMime();
+    var opts = { videoBitsPerSecond:2500000 };
+    if (mime) opts.mimeType = mime;
+    var rec;
+    try { rec = new MediaRecorder(cam.stream, opts); }
+    catch (e){
+      try { rec = new MediaRecorder(cam.stream); } catch (e2){ camFail(e2); return; }
+    }
+    var disc = findDiscipline(s.discId);
+    var nameEl = $('info__name');
+    var meta = {
+      discId:s.discId,
+      sessionStart:s.startAt,
+      discName:disc ? disc.name : s.discId,
+      athlete:nameEl ? nameEl.value : '',
+      mime:mime,
+      startAt:nowMs()
+    };
+    var chunks = [];
+    rec.ondataavailable = function(ev){ if (ev.data && ev.data.size) chunks.push(ev.data); };
+    rec.onstop = function(){ camFinishClip(rec, chunks, meta); };
+    rec.onerror = function(){ try { if (rec.state !== 'inactive') rec.stop(); } catch (e){} };
+    try { rec.start(); }
+    catch (e){ camFail(e); return; }
+    meta.startAt = nowMs();
+    cam.rec = rec;
+    cam.recDisc = s.discId;
+    cam.recSession = s.startAt;
+    cam.recStartAt = meta.startAt;
+  }
+
+  function camStopRec(){
+    var rec = cam.rec;
+    cam.rec = null;
+    cam.recDisc = null;
+    cam.recSession = null;
+    if (!rec) return;
+    cam.stopping++;
+    try {
+      if (rec.state !== 'inactive') rec.stop();
+      else rec.onstop();
+    } catch (e){
+      try { rec.onstop(); } catch (e2){ cam.stopping = Math.max(0, cam.stopping - 1); }
+    }
+  }
+
+  function camFinishClip(rec, chunks, meta){
+    if (meta.done) return;
+    meta.done = true;
+    cam.stopping = Math.max(0, cam.stopping - 1);
+    try {
+      var type = (rec && rec.mimeType) || meta.mime || (chunks[0] && chunks[0].type) || 'video/mp4';
+      var blob = new Blob(chunks, { type:type });
+      if (blob.size > 0){
+        var ext = /webm/i.test(type) ? 'webm' : 'mp4';
+        var part = clips.filter(function(c){ return c.discId === meta.discId && c.sessionStart === meta.sessionStart; }).length + 1;
+        var stamp = formatTimestamp(new Date(meta.startAt)).replace(/-/g, '').replace(':', '').replace(':', '').replace(' ', '-');
+        var base = ['SSI', camSafeName(meta.discName), camSafeName(meta.athlete) || '未填姓名', stamp].join('_');
+        var endAt = nowMs();
+        clips.push({
+          id:genId(),
+          discId:meta.discId,
+          sessionStart:meta.sessionStart,
+          startAt:meta.startAt,
+          offsetSec:(meta.sessionStart !== null && meta.sessionStart !== undefined) ? round1((meta.startAt - meta.sessionStart) / 1000) : 0,
+          durationSec:round1((endAt - meta.startAt) / 1000),
+          type:type,
+          blob:blob,
+          url:URL.createObjectURL(blob),
+          file:base + (part > 1 ? '_第' + part + '段' : '') + '.' + ext,
+          saved:false
+        });
+      }
+    } catch (e){}
+    renderClips();
+    var s = liveOpenId && liveSessions[liveOpenId];
+    if (s && s.state === 'review' && liveOpenId === meta.discId) renderLiveBody();
+    camSync();
+  }
+
+  /* 依目前狀態開／關相機、開始／停止錄影；計時的每個動作之後呼叫 */
+  function camSync(){
+    try {
+      var target = camRecSession();
+      if (cam.rec && (!target || target.discId !== cam.recDisc || target.startAt !== cam.recSession)) camStopRec();
+      if (!camWanted()){
+        if (!cam.stopping) camRelease();
+      } else if (document.visibilityState !== 'hidden'){
+        if (cam.state === 'idle') camOpen();
+        else if (cam.state === 'ready' && target && !cam.rec) camStartRec(target);
+      }
+    } catch (e){ /* 錄影出錯不影響計時 */ }
+    renderCamStrip();
+  }
+
+  function renderCamStrip(){
+    var box = $('live-cam'), txt = $('live-cam-text'), btn = $('live-video');
+    if (!box || !txt || !btn) return;
+    var label = livePrefs.video ? '🎥 錄影：開' : '🎥 錄影：關';
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.classList.toggle('on', !!livePrefs.video);
+    var html, warn = false;
+    var s = liveOpenId && liveSessions[liveOpenId];
+    if (!livePrefs.video){
+      html = '不錄影，只計時。';
+    } else if (cam.rec){
+      html = '<span class="rec-dot"></span>錄影中 ' + fmtClock((nowMs() - cam.recStartAt) / 1000).slice(0, 5);
+    } else if (cam.state === 'failed'){
+      html = escapeHtml(cam.msg);
+      warn = true;
+    } else if (cam.stopping){
+      html = '影片處理中…';
+    } else if (cam.state === 'opening'){
+      html = '正在開相機…';
+    } else if (s && s.state === 'review'){
+      html = '錄影已停止，影片在下方。';
+    } else if (cam.state === 'ready'){
+      html = '相機就緒，按開始就同時錄影。';
+    } else {
+      html = '計時開始時會自動錄影。';
+    }
+    if (txt.innerHTML !== html) txt.innerHTML = html;
+    txt.classList.toggle('is-warn', warn);
+    box.classList.toggle('has-prev', !!cam.stream);
+  }
+
+  function findClip(id){
+    for (var i = 0; i < clips.length; i++){ if (clips[i].id === id) return clips[i]; }
+    return null;
+  }
+
+  function clipMetaText(c){
+    var parts = ['開始 ' + formatTimestamp(new Date(c.startAt)).slice(11), '長度 ' + fmtClock(c.durationSec).slice(0, 5),
+      (c.blob.size / 1048576).toFixed(1) + ' MB'];
+    if (c.offsetSec > 0.5) parts.push('比計時晚 ' + c.offsetSec + ' 秒開始');
+    return parts.join('・');
+  }
+
+  function clipItemHTML(c, inLive){
+    var attr = inLive ? 'data-live' : 'data-clip-act';
+    var share = inLive ? 'clip-share' : 'share', dl = inLive ? 'clip-dl' : 'download';
+    var cls = inLive ? 'live-chip' : 'btn btn-secondary btn-small';
+    return '<div class="' + (inLive ? 'live-clip' : 'clip-item') + '">' +
+      '<div class="clip-title">🎥 ' + escapeHtml(c.file) + '</div>' +
+      '<div class="clip-meta">' + escapeHtml(clipMetaText(c)) + '</div>' +
+      '<video src="' + escapeHtml(c.url) + '" controls playsinline preload="metadata"></video>' +
+      '<div class="clip-actions">' +
+        '<button type="button" class="' + cls + '" ' + attr + '="' + share + '" data-clip="' + c.id + '">存到照片／分享</button>' +
+        '<button type="button" class="' + cls + '" ' + attr + '="' + dl + '" data-clip="' + c.id + '">下載</button>' +
+        (c.saved ? '<span class="clip-saved">已存出 ✓</span>' : '') +
+      '</div>' +
+    '</div>';
+  }
+
+  function liveClipsHTML(discId, s){
+    var list = clips.filter(function(c){ return c.discId === discId && c.sessionStart === s.startAt; });
+    if (!list.length){
+      return cam.stopping ? '<div class="live-clip">影片處理中…</div>' : '';
+    }
+    return list.map(function(c){ return clipItemHTML(c, true); }).join('');
+  }
+
+  function renderClips(){
+    var sec = $('clips-section'), list = $('clips-list');
+    if (!sec || !list) return;
+    sec.hidden = clips.length === 0;
+    list.innerHTML = clips.slice().reverse().map(function(c){ return clipItemHTML(c, false); }).join('');
+  }
+
+  function clipMarkSaved(c){
+    c.saved = true;
+    renderClips();
+    var s = liveOpenId && liveSessions[liveOpenId];
+    if (s && s.state === 'review') renderLiveBody();
+  }
+
+  /* iPhone／iPad：分享選單裡選「儲存影片」就會存到照片 */
+  function clipShare(c){
+    var file = null;
+    try { file = new File([c.blob], c.file, { type:String(c.type).split(';')[0] }); } catch (e){ file = null; }
+    var ok = false;
+    try { ok = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files:[file] })); } catch (e){ ok = false; }
+    if (!ok){ clipDownload(c); return; }
+    navigator.share({ files:[file], title:c.file }).then(function(){ clipMarkSaved(c); }).catch(function(){});
+  }
+
+  function clipDownload(c){
+    try {
+      var a = document.createElement('a');
+      a.href = c.url;
+      a.download = c.file;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      clipMarkSaved(c);
+    } catch (e){
+      showAlertDialog('目前環境不支援下載影片，請改用「存到照片／分享」。');
+    }
+  }
+
+  /* =========================================================
+     9. 初始化
+     ========================================================= */
+  function init(){
+    bindModalEvents();
+    renderApp();
+    registerTimerBindings();
+    initTimerCardsUI();
+    initDefaultDates();
+    recalcAllPanels();
+    historyData = loadHistory();
+    refreshHistoryTable();
+    bindEvents();
+    loadLive();
+  }
+
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
