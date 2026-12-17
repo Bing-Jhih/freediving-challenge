@@ -1,5 +1,7 @@
 # SSI 自由潛水挑戰賽計分工具
 
+**線上使用：** https://bing-jhih.github.io/freediving-challenge/
+
 裁判用的計分網頁，單一檔案 `index.html`，不需要安裝或伺服器。9 個賽制、現場計時（全螢幕大按鈕）、入水違規扣分、當日歷史紀錄、匯出 CSV／JSON。計分規則依 SSI 官方成績單（2025 版，文件編號 53228551）。
 
 ## 用 GitHub Pages 開啟
@@ -8,7 +10,7 @@
 2. **Source** 選 **Deploy from a branch**，Branch 選 **main**、資料夾選 **/(root)**，按 **Save**。
 3. 等一兩分鐘，網址是：https://bing-jhih.github.io/freediving-challenge/
 
-私人 repo 要有付費方案才能開 Pages；免費帳號要先把 repo 改成公開（Settings → General 最下面的 Change visibility）。
+目前 repo 已公開、Pages 已開好（main /(root)）。
 
 ## 計時同時錄影
 
