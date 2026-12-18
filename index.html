@@ -763,7 +763,25 @@
     .live-counters{ grid-template-columns:repeat(3, minmax(0, 1fr)); }
   }
   /* 橫向（iPad 橫式、手機橫拿）：左邊狀態＋違規按鈕，右邊大按鈕，右手拇指可及 */
-  @media (orientation:landscape) and (min-width:700px){
+  /* 錄影畫面（橫拿時佔一半）與操作區；data-hand 決定操作在哪一側 */
+  .live-stage{ flex:1; min-height:0; display:flex; flex-direction:column; }
+  .live-ctrl{ flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; }
+  .live-vpane{ display:none; position:relative; min-width:0; min-height:0; background:#000; overflow:hidden; }
+  .live-vpane video{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+  .live-vbadge{
+    position:absolute; top:.5rem; left:.5rem; max-width:calc(100% - 1rem);
+    padding:.3rem .65rem; border-radius:999px;
+    background:rgba(0,0,0,.6); color:#fff; font-weight:800; font-size:.9rem;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .live-vtoggle{ position:absolute; bottom:.6rem; left:.6rem; background:rgba(0,0,0,.55); }
+  .live[data-hand="left"] .live-vtoggle{ left:auto; right:.6rem; }
+  .live[data-hand="left"] .live-vbadge{ left:auto; right:.5rem; }
+  /* 直拿：左手時大按鈕在左、復原在右 */
+  .live[data-hand="left"] .live-actions{ grid-template-columns:minmax(0, 1fr) 5.6rem; }
+
+  /* 橫拿：狀態＋次數按鈕在一側，大按鈕在拇指那側 */
+  @media (orientation:landscape) and (min-width:560px){
     .live-main{ flex-direction:row; }
     .live-actions{
       width:34%; max-width:24rem;
@@ -773,6 +791,24 @@
     .live-actions .live-primary{ flex:1 1 auto; order:1; }
     .live-actions .live-secondary{ order:2; }
     .live-actions .live-undo{ order:3; min-height:4rem; flex-direction:row; }
+    .live[data-hand="left"] .live-actions{ order:-1; padding:0 0 .8rem .7rem; }
+
+    /* 有相機畫面時：錄影與計時各佔一半；右手時操作在右半、左手時在左半 */
+    .live.has-video .live-stage{ flex-direction:row; }
+    .live.has-video .live-vpane{ display:block; flex:0 0 50%; margin:0 0 .7rem .7rem; border-radius:16px; }
+    .live.has-video .live-ctrl{ flex:0 0 50%; }
+    .live.has-video .live-cam{ display:none; }
+    .live.has-video .live-actions{ width:40%; max-width:16rem; }
+    .live.has-video .live-status{ margin:0 .5rem 0 .7rem; }
+    .live[data-hand="left"].has-video .live-vpane{ order:2; margin:0 .7rem .7rem 0; }
+    .live[data-hand="left"].has-video .live-status{ margin:0 .7rem 0 .5rem; }
+    .live.has-video .live-counters{ grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  }
+  /* 平板直拿：上方放較大的錄影畫面 */
+  @media (orientation:portrait) and (min-width:700px) and (min-height:900px){
+    .live.has-video .live-vpane{ display:block; flex:0 0 34%; margin:0 .7rem .6rem; border-radius:16px; }
+    .live.has-video .live-cam video{ display:none; }
+    .live-ctrl{ flex:1; }
   }
   /* 矮螢幕（小手機、手機橫拿）：壓縮高度，避免要捲動 */
   @media (max-height:700px){
@@ -910,20 +946,30 @@
   <div class="live-top">
     <button type="button" class="live-icon-btn" data-live="close">‹ 收起</button>
     <div class="live-title" id="live-title"></div>
+    <button type="button" class="live-icon-btn" data-live="hand" id="live-hand" aria-label="切換左手或右手操作">✋ 右手</button>
     <button type="button" class="live-icon-btn" data-live="sound" id="live-sound">🔇 聲音</button>
     <button type="button" class="live-icon-btn" data-live="end" id="live-end">結束</button>
   </div>
-  <div class="live-cam" id="live-cam">
-    <video id="live-cam-prev" playsinline muted autoplay></video>
-    <div class="live-cam-text" id="live-cam-text" aria-live="polite"></div>
-    <button type="button" class="live-cam-btn" data-live="video" id="live-video">🎥 錄影：開</button>
-  </div>
-  <div class="live-main">
-    <div class="live-left">
-      <div class="live-status" id="live-status" aria-live="polite"></div>
-      <div class="live-body" id="live-body"></div>
+  <div class="live-stage">
+    <div class="live-vpane" id="live-vpane">
+      <video id="live-cam-big" playsinline muted autoplay></video>
+      <div class="live-vbadge" id="live-vbadge"></div>
+      <button type="button" class="live-cam-btn live-vtoggle" data-live="video" id="live-video2">🎥 錄影：開</button>
     </div>
-    <div class="live-actions" id="live-actions"></div>
+    <div class="live-ctrl">
+      <div class="live-cam" id="live-cam">
+        <video id="live-cam-prev" playsinline muted autoplay></video>
+        <div class="live-cam-text" id="live-cam-text" aria-live="polite"></div>
+        <button type="button" class="live-cam-btn" data-live="video" id="live-video">🎥 錄影：開</button>
+      </div>
+      <div class="live-main">
+        <div class="live-left">
+          <div class="live-status" id="live-status" aria-live="polite"></div>
+          <div class="live-body" id="live-body"></div>
+        </div>
+        <div class="live-actions" id="live-actions"></div>
+      </div>
+    </div>
   </div>
 </div>
 <div class="live-flash" id="live-flash"></div>
@@ -2141,7 +2187,7 @@
   var LIVE_KEY = 'ssi_live_sessions';
   var LIVE_PREF_KEY = 'ssi_live_prefs';
   var liveSessions = {};
-  var livePrefs = { sound:false, poolLen:25, video:true };
+  var livePrefs = { sound:false, poolLen:25, video:true, hand:'right' };
   var liveOpenId = null;
   var liveTickHandle = null;
   var livePress = { el:null, t:0 };
@@ -3013,7 +3059,8 @@
   function renderLiveActions(v){
     var id = liveOpenId, s = liveSessions[id], spec = LIVE_SPECS[id];
     var lastUndo = s.undo.length ? s.undo[s.undo.length - 1].label : '';
-    var sig = [s.state, v && v.primary ? v.primary.label : '', v && v.secondary ? v.secondary.label : '', s.undo.length, lastUndo].join('|');
+    var sig = [s.state, v && v.primary ? v.primary.label : '', v && v.secondary ? v.secondary.label : '', s.undo.length, lastUndo, livePrefs.hand].join('|');
+    var leftHand = livePrefs.hand === 'left';
     if (sig === liveActionsSig) return;
     liveActionsSig = sig;
     var undoBtn = '<button type="button" class="live-btn live-undo" data-live="undo"' + (s.undo.length ? '' : ' disabled') + '>↶ 復原' +
@@ -3023,12 +3070,12 @@
       html = '<button type="button" class="live-btn live-primary is-start span-all" data-live="start">' + escapeHtml(spec.startLabel || '開始 ▶') + '</button>';
     } else if (s.state === 'running'){
       if (v.secondary) html += '<button type="button" class="live-btn live-secondary span-all' + (v.secondary.alt ? ' is-alt' : '') + '" data-live="secondary">' + escapeHtml(v.secondary.label) + '</button>';
-      html += undoBtn;
-      html += '<button type="button" class="live-btn live-primary' + (v.primary.finish ? ' is-finish' : '') + '" data-live="primary">' + escapeHtml(v.primary.label) + '</button>';
+      var primaryBtn = '<button type="button" class="live-btn live-primary' + (v.primary.finish ? ' is-finish' : '') + '" data-live="primary">' + escapeHtml(v.primary.label) + '</button>';
+      html += leftHand ? primaryBtn + undoBtn : undoBtn + primaryBtn;
     } else {
       html += '<button type="button" class="live-btn live-secondary span-all" data-live="save">直接儲存本次成績</button>';
-      html += undoBtn;
-      html += '<button type="button" class="live-btn live-primary is-finish" data-live="done">回到計分表確認</button>';
+      var doneBtn = '<button type="button" class="live-btn live-primary is-finish" data-live="done">回到計分表確認</button>';
+      html += leftHand ? doneBtn + undoBtn : undoBtn + doneBtn;
     }
     $('live-actions').innerHTML = html;
   }
@@ -3094,6 +3141,15 @@
     if (livePrefs.sound) getAudio();
 
     if (kind === 'close'){ closeLive(); return; }
+    if (kind === 'hand'){
+      livePrefs.hand = livePrefs.hand === 'left' ? 'right' : 'left';
+      saveLivePrefs();
+      applyLiveHand();
+      liveActionsSig = '';
+      renderLiveStatus();
+      liveToast(livePrefs.hand === 'left' ? '左手持：操作按鈕在左邊' : '右手持：操作按鈕在右邊');
+      return;
+    }
     if (kind === 'video'){
       livePrefs.video = !livePrefs.video;
       saveLivePrefs();
@@ -3230,7 +3286,7 @@
   function loadLive(){
     try {
       var p = JSON.parse(localStorage.getItem(LIVE_PREF_KEY) || 'null');
-      if (p && typeof p === 'object'){ livePrefs.sound = !!p.sound; if (p.poolLen > 0) livePrefs.poolLen = p.poolLen; if (typeof p.video === 'boolean') livePrefs.video = p.video; }
+      if (p && typeof p === 'object'){ livePrefs.sound = !!p.sound; if (p.poolLen > 0) livePrefs.poolLen = p.poolLen; if (typeof p.video === 'boolean') livePrefs.video = p.video; if (p.hand === 'left' || p.hand === 'right') livePrefs.hand = p.hand; }
     } catch (e){}
     var data = null;
     try { data = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); } catch (e){ data = null; }
@@ -3252,7 +3308,14 @@
       }
       updateLiveCard(id);
     });
+    applyLiveHand();
     camSync();
+  }
+
+  function applyLiveHand(){
+    var live = $('live'), btn = $('live-hand');
+    if (live) live.setAttribute('data-hand', livePrefs.hand === 'left' ? 'left' : 'right');
+    if (btn) btn.textContent = livePrefs.hand === 'left' ? '✋ 左手' : '✋ 右手';
   }
 
   function bindLiveEvents(){
@@ -3493,19 +3556,23 @@
   }
 
   function camAttachPreview(){
-    var v = $('live-cam-prev');
-    if (!v) return;
-    try {
-      if (cam.stream){
-        if (v.srcObject !== cam.stream){
-          v.srcObject = cam.stream;
-          var p = v.play && v.play();
-          if (p && p.catch) p.catch(function(){});
+    var live = $('live');
+    if (live) live.classList.toggle('has-video', !!cam.stream);
+    ['live-cam-prev', 'live-cam-big'].forEach(function(vid){
+      var v = $(vid);
+      if (!v) return;
+      try {
+        if (cam.stream){
+          if (v.srcObject !== cam.stream){
+            v.srcObject = cam.stream;
+            var p = v.play && v.play();
+            if (p && p.catch) p.catch(function(){});
+          }
+        } else if (v.srcObject){
+          v.srcObject = null;
         }
-      } else if (v.srcObject){
-        v.srcObject = null;
-      }
-    } catch (e){}
+      } catch (e){}
+    });
   }
 
   function camSafeName(str){
@@ -3612,8 +3679,11 @@
     var box = $('live-cam'), txt = $('live-cam-text'), btn = $('live-video');
     if (!box || !txt || !btn) return;
     var label = livePrefs.video ? '🎥 錄影：開' : '🎥 錄影：關';
-    if (btn.textContent !== label) btn.textContent = label;
-    btn.classList.toggle('on', !!livePrefs.video);
+    [btn, $('live-video2')].forEach(function(b){
+      if (!b) return;
+      if (b.textContent !== label) b.textContent = label;
+      b.classList.toggle('on', !!livePrefs.video);
+    });
     var html, warn = false;
     var s = liveOpenId && liveSessions[liveOpenId];
     if (!livePrefs.video){
@@ -3637,6 +3707,11 @@
     if (txt.innerHTML !== html) txt.innerHTML = html;
     txt.classList.toggle('is-warn', warn);
     box.classList.toggle('has-prev', !!cam.stream);
+    var badge = $('live-vbadge');
+    if (badge){
+      var bh = cam.rec ? html : '相機預覽・' + (s && s.state === 'setup' ? '按開始就同時錄影' : '未錄影');
+      if (badge.innerHTML !== bh) badge.innerHTML = bh;
+    }
   }
 
   function findClip(id){
