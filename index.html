@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0B2430">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="潛水計分">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>SSI 自由潛水挑戰賽計分工具</title>
 <meta name="claude:search" content="自由潛水挑戰賽的裁判計分工具，涵蓋距離衝刺、計時衝刺、跨領域、三次靜態閉氣、無蹼滑行、底部爬行、救援與速度等九個項目。裁判可用全螢幕的現場計時模式，以大按鈕單手記錄觸牆、出水與違規次數，分數依官方成績單即時計算。另有當日成績紀錄與 CSV、JSON 匯出。">
 <style>
@@ -91,6 +99,8 @@
     background:var(--navy-panel);
     box-shadow:0 2px 10px rgba(0,0,0,.15);
   }
+  /* 從主畫面開啟（PWA）時狀態列疊在頁首上，留出瀏海與兩側空間 */
+  .app-header{ padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-left); padding-right:env(safe-area-inset-right); }
   .app-title{
     padding:.9rem 1.1rem .4rem;
     color:#fff;
@@ -939,6 +949,7 @@
 
 <footer class="app-footer">
   <p>計分規則依據 SSI International GmbH 自由潛水挑戰賽官方成績單（2025 版，文件編號 53228551）。本工具僅供裁判計分輔助使用，正式成績仍以官方書面成績單為準。</p>
+  <p id="app-version">版本 v6（2026-12-20）</p>
 </footer>
 
 <!-- 現場計時全螢幕：裁判移動中單手操作 -->
@@ -3775,6 +3786,15 @@
   }
 
   function clipDownload(c){
+    /* 從主畫面開啟（PWA）時，iPhone 下載會開到看不到返回鍵的預覽頁，改用分享存到照片 */
+    if (pwaStandalone()){
+      var file = null, ok = false;
+      try { file = new File([c.blob], c.file, { type:String(c.type).split(';')[0] }); ok = !!(navigator.share && navigator.canShare && navigator.canShare({ files:[file] })); } catch (e){ ok = false; }
+      if (ok){
+        navigator.share({ files:[file], title:c.file }).then(function(){ clipMarkSaved(c); }).catch(function(){});
+        return;
+      }
+    }
     try {
       var a = document.createElement('a');
       a.href = c.url;
@@ -3786,6 +3806,29 @@
     } catch (e){
       showAlertDialog('目前環境不支援下載影片，請改用「存到照片／分享」。');
     }
+  }
+
+  /* =========================================================
+     12. PWA：加到主畫面、離線快取
+     - 只在 https 頂層網頁註冊 service worker（claude.ai 框架內不註冊）。
+     - 改版時 index.html 頁尾版本與 sw.js 的 VERSION 一起改。
+     ========================================================= */
+  function pwaStandalone(){
+    try {
+      if (window.navigator.standalone === true) return true;
+      return !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    } catch (e){ return false; }
+  }
+
+  function pwaRegister(){
+    try {
+      if (!('serviceWorker' in navigator) || location.protocol !== 'https:' || camInFrame()) return;
+      navigator.serviceWorker.register('sw.js').then(function(reg){
+        document.addEventListener('visibilitychange', function(){
+          if (document.visibilityState === 'visible'){ try { reg.update(); } catch (e){} }
+        });
+      }).catch(function(){});
+    } catch (e){}
   }
 
   /* =========================================================
@@ -3802,6 +3845,7 @@
     refreshHistoryTable();
     bindEvents();
     loadLive();
+    pwaRegister();
   }
 
   if (document.readyState === 'loading'){
